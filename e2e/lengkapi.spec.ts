@@ -1,9 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
+import { locale, timeZone } from "../src/i18n/config";
+import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "../src/lib/kebijakan";
 import { blockingViolations } from "./axe";
 import { stubGoogle } from "./google";
 
 // Lengkapi Akun (FR-11, FR-12) dengan API tiruan. Akun baru dibuat lewat kode 123456.
 const unique = (prefix: string) => `${prefix}-${test.info().project.name}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@contoh.id`;
+
+// Tanggal versi ditulis seperti di halaman (src/components/legal/legal-document.tsx), supaya kenaikan versi berikutnya
+// tidak perlu mengubah tes ini (issue #256).
+const versionDate = (version: string) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone }).format(new Date(`${version}T00:00:00+07:00`));
+const privacyDate = versionDate(PRIVACY_POLICY_VERSION);
+const termsDate = versionDate(TERMS_VERSION);
 
 test.beforeEach(async ({ page }) => {
   await stubGoogle(page);
@@ -25,8 +34,8 @@ const save = (page: Page) => page.getByRole("button", { name: "Simpan dan lanjut
 
 test("saves the name and consent, then returns to the page that asked for sign-in", async ({ page }) => {
   await signInNew(page, "/peta");
-  await expect(page.getByRole("link", { name: /Baca Kebijakan Privasi versi 26 November 2026/ })).toHaveAttribute("target", "_blank");
-  await expect(page.getByRole("link", { name: /Syarat Layanan AksesBogor versi 10 November 2026/ })).toHaveAttribute("href", "/syarat");
+  await expect(page.getByRole("link", { name: `Baca Kebijakan Privasi versi ${privacyDate}` })).toHaveAttribute("target", "_blank");
+  await expect(page.getByRole("link", { name: `Syarat Layanan AksesBogor versi ${termsDate}` })).toHaveAttribute("href", "/syarat");
   await nameField(page).fill("Sari Lestari");
   await consent(page).check();
   await save(page).click();
@@ -80,7 +89,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("Syarat Layanan shows its version, the draft notice, and links to each section", async ({ page }) => {
   await page.goto("/syarat");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Syarat Layanan.");
-  await expect(page.getByText("Versi 10 November 2026")).toBeVisible();
+  await expect(page.getByText(`Versi ${termsDate}`)).toBeVisible();
   await expect(page.getByText(/^Draf\./)).toBeVisible();
   await page.getByRole("navigation", { name: "Isi halaman" }).getByRole("link", { name: "Hak atas laporan dan foto Anda" }).click();
   await expect(page).toHaveURL(/#hak$/);
@@ -89,7 +98,7 @@ test("Syarat Layanan shows its version, the draft notice, and links to each sect
 test("Kebijakan Privasi shows the version that is agreed to and links to each section", async ({ page }) => {
   await page.goto("/kebijakan-privasi");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kebijakan Privasi.");
-  await expect(page.getByText("Versi 26 November 2026")).toBeVisible();
+  await expect(page.getByText(`Versi ${privacyDate}`)).toBeVisible();
   await page.getByRole("navigation", { name: "Isi halaman" }).getByRole("link", { name: "Hak Anda" }).click();
   await expect(page).toHaveURL(/#hak$/);
   await expect(page.getByRole("table", { name: "Masa simpan setiap jenis data" })).toBeVisible();
