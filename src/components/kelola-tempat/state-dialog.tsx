@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { changeState } from "@/app/(dasbor)/verifikasi/tempat/actions";
 import { FieldError } from "@/components/akun/form-parts";
+import { REASON_LIMITS } from "@/lib/isian-laporan";
 import { buttonClass } from "@/ui/button-styles";
 import { fieldClass } from "@/ui/field-styles";
 import { Icon } from "@/ui/icon";
@@ -31,7 +32,7 @@ export function StateDialog({ id, name, published }: { id: string; name: string;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (reason.trim().length < 5) {
+    if (reason.trim().length < REASON_LIMITS.min) {
       setInvalid(true);
       document.getElementById(`${titleId}-alasan`)?.focus();
       return;
@@ -78,7 +79,7 @@ export function StateDialog({ id, name, published }: { id: string; name: string;
               id={`${titleId}-alasan`}
               value={reason}
               rows={3}
-              maxLength={500}
+              maxLength={REASON_LIMITS.max}
               onChange={(event) => setReason(event.target.value)}
               aria-required="true"
               aria-invalid={invalid || undefined}

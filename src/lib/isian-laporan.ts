@@ -67,7 +67,11 @@ export type ReportDraft = {
 };
 
 /** Alasan terbit langsung paling sedikit 5 karakter, sama dengan API. */
-export const directReasonMissing = (draft: Pick<ReportDraft, "publishDirectly" | "publishReason">) => Boolean(draft.publishDirectly) && (draft.publishReason ?? "").trim().length < 5;
+/** Panjang alasan admin untuk terbit langsung, simpan, turunkan, dan tayangkan lagi (ADR-0051), sama dengan API. */
+export const REASON_LIMITS = { min: 5, max: 500 } as const;
+
+export const directReasonMissing = (draft: Pick<ReportDraft, "publishDirectly" | "publishReason">) =>
+  Boolean(draft.publishDirectly) && (draft.publishReason ?? "").trim().length < REASON_LIMITS.min;
 
 export const draftKeyFor = (kind: ReportKind, placeId: string | null, osm: string | null = null) =>
   kind === "baru" || !placeId ? (osm ? `osm:${osm}` : "baru") : `${kind}:${placeId}`;
