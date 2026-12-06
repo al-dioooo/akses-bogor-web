@@ -4,17 +4,16 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type Ref } from "react";
-import { createPortal } from "react-dom";
 import type { CandidateSource, DistrictPriority } from "@/lib/api";
 import { buttonClass } from "@/ui/button-styles";
 import { Icon } from "@/ui/icon";
 import { IconCurrentLocation, IconFocusCentered, IconList, IconMap2, IconMinus, IconPlus, type Glyph } from "@/ui/icons";
-import { PlacePin } from "@/ui/place-pin";
 import { CandidateList } from "./candidate-list";
 import { CandidateSummary } from "./candidate-summary";
 import { CategoryLegend, MapLegend } from "./legend";
 import { listStatus } from "./list-status";
 import { LocatePanel } from "./locate";
+import { MarkerPortals } from "./marker-portals";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
@@ -358,11 +357,7 @@ export function PlaceMap({
           </div>
         )}
       </PlaceSheet>
-      {map &&
-        places.map((p) => {
-          const element = markers.get(p.id);
-          return element ? createPortal(<MarkerFace place={p} selected={p.id === selected} />, element, p.id) : null;
-        })}
+      {map && <MarkerPortals places={places} markers={markers} selected={selected} />}
     </>
   );
 }
@@ -378,22 +373,5 @@ function ControlButton({ label, icon, onClick, ref }: { label: string; icon: Gly
     >
       <Icon icon={icon} />
     </button>
-  );
-}
-
-/** Isi tombol marker: bentuk dari legenda, dan nama tempat di bawahnya saat dipilih. Nama aksesibel ada di tombolnya. */
-function MarkerFace({ place, selected }: { place: MapPlace; selected: boolean }) {
-  return (
-    <>
-      <PlacePin place={place} className={selected ? "size-10" : "size-8"} />
-      {selected && (
-        <span
-          aria-hidden="true"
-          className="panel-raised absolute top-full left-1/2 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-sm font-semibold whitespace-nowrap"
-        >
-          {place.name}
-        </span>
-      )}
-    </>
   );
 }
