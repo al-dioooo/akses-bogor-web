@@ -6,8 +6,9 @@ import type { SheetHeight } from "./place-sheet";
 
 /**
  * Keadaan yang memunculkan, menghilangkan, atau mengubah ukuran elemen di atas peta: kontrol peta (setelah siap), tombol
- * lapisan dan kuncinya, pilihan lapisan, dan kartu Lokasi saya. Setiap kali berubah, elemen yang inert dan pengamat
- * ukuran dipasang ulang.
+ * lapisan dan kuncinya, pilihan lapisan, dan kartu Lokasi saya. Setiap pemicu memasang ulang pengamat ukuran. Dari
+ * pemicu ini, elemen yang inert hanya dihitung ulang saat `state` atau `priority` berubah (selain saat tinggi lembar
+ * berubah).
  */
 type Triggers = {
   state: string;

@@ -39,7 +39,6 @@ export function useThematicLayers(priority: DistrictPriority | null) {
   const disabilityMax = Math.max(0, ...disabilityCounts.map((d) => d.count));
   const disabilityWidth = classWidth(disabilityMax);
 
-  // Lapisan tematik mengikuti peta: digambar ulang bila peta dibuat ulang (mis. setelah Coba lagi).
   const thematicColors =
     themeState !== "siap"
       ? null
@@ -143,6 +142,7 @@ export function useThematicMap(
   ready: boolean,
   { theme, thematicKey, boundaries, loadBoundaries }: Pick<ReturnType<typeof useThematicLayers>, "theme" | "thematicKey" | "boundaries" | "loadBoundaries">,
 ) {
+  // Lapisan tematik mengikuti peta: digambar ulang bila peta dibuat ulang (mis. setelah Coba lagi).
   useEffect(() => {
     if (!map) return;
     const [colors, hatched] = JSON.parse(thematicKey) as [Record<string, string | null> | null, string[]];
