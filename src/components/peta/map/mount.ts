@@ -1,17 +1,17 @@
 import mapboxgl, { type GeoJSONSource } from "mapbox-gl";
-import { CATEGORIES, type CityOutline, type MapToken } from "@/lib/api";
+import { CATEGORIES, type MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import { CATEGORY_VAR } from "@/ui/category-pin";
 import type { MapCandidate, MapPlace } from "../places";
 import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
-import { outsideCity } from "./city";
+import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
-import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
+import { CANDIDATE_ICON_RATIO, categoryIcon } from "./images";
+import { borderLayer } from "./layers/border";
+import { thematicLayer } from "./layers/thematic";
 import { scheduleRenewal, withToken } from "./token";
-import type { MapHandle, Thematic } from "./types";
+import type { MapHandle } from "./types";
 
-/** Lapisan batas kota, dari atas ke bawah. */
-const BORDER_LAYERS = ["kota-garis", "kota-halo", "kota-luar"];
 // Mulai zoom ini lingkaran kandidat memuat ikon kategorinya (ADR-0053); di bawahnya, tampilan seluruh kota, lingkarannya
 // kecil tanpa ikon supaya ratusan titik tidak saling menutup. Mulai CANDIDATE_FULL_ZOOM lingkaran dan ikonnya penuh.
 const CANDIDATE_ICON_ZOOM = 12;
@@ -86,6 +86,28 @@ export function mountMap(options: Options): MapHandle {
   // Mapbox hanya membaca prefers-reduced-motion; "Kurangi gerakan" di header juga harus mematikan animasi peta.
   map._prefersReducedMotion = (animation) => motionReduced() && !animation?.essential;
   map.getCanvas().setAttribute("aria-describedby", options.describedBy);
+
+  // Gaya yang belum selesai dimuat (juga saat tile atau sumber lain masih dimuat) belum bisa menerima lapisan. Gambar yang
+  // datang saat itu menunggu peta diam, sekali per fungsi gambar, lalu dicoba lagi.
+  const waitingDraws = new Set<() => void>();
+  const styleReady = (draw: () => void) => {
+    if (map.isStyleLoaded()) return true;
+    if (!waitingDraws.has(draw)) {
+      waitingDraws.add(draw);
+      map.once("idle", () => {
+        waitingDraws.delete(draw);
+        draw();
+      });
+    }
+    return false;
+  };
+
+  // Urutan pendaftaran di "style.load" tetap lapisan tematik, batas kota, lalu kandidat: setelah gaya berganti, lapisan
+  // tematik digambar lebih dulu, lalu batas kota di atasnya.
+  const thematic = thematicLayer(map, styleReady, cssColor);
+  map.on("style.load", thematic.draw);
+  const border = borderLayer(map, styleReady, cssColor, () => night);
+  map.on("style.load", border.draw);
 
   const markers = new Map<string, HTMLButtonElement>();
   const pins = new Map<string, mapboxgl.Marker>();
@@ -172,119 +194,6 @@ export function mountMap(options: Options): MapHandle {
     if (!ready && !map.isStyleLoaded()) options.onFail();
   });
 
-  // Gaya yang belum selesai dimuat (juga saat tile atau sumber lain masih dimuat) belum bisa menerima lapisan. Gambar yang
-  // datang saat itu menunggu peta diam, sekali per fungsi gambar, lalu dicoba lagi.
-  const waitingDraws = new Set<() => void>();
-  const styleReady = (draw: () => void) => {
-    if (map.isStyleLoaded()) return true;
-    if (!waitingDraws.has(draw)) {
-      waitingDraws.add(draw);
-      map.once("idle", () => {
-        waitingDraws.delete(draw);
-        draw();
-      });
-    }
-    return false;
-  };
-
-  // Lapisan tematik digambar di bawah batas kota (atau label peta dasar) dan di bawah marker (elemen HTML). Gaya baru
-  // (tema berganti) menghapus semua lapisan, jadi lapisan digambar ulang dengan warna tema saat itu setiap kali gaya
-  // selesai dimuat.
-  let thematic: Thematic | null = null;
-  const drawThematic = () => {
-    if (!styleReady(drawThematic)) return;
-    const container = map.getContainer();
-    if (!thematic) {
-      for (const id of ["tematik-garis", "tematik-arsir", "tematik-isi"]) if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource("tematik")) map.removeSource("tematik");
-      delete container.dataset.tematik;
-      return;
-    }
-    const css = getComputedStyle(document.documentElement);
-    const color = (name: string) => css.getPropertyValue(name).trim();
-    const { boundaries, colors } = thematic;
-    const data = {
-      type: "FeatureCollection" as const,
-      features: boundaries.features.map((f) => {
-        const fill = colors[f.properties.slug];
-        return { ...f, properties: { ...f.properties, warna: fill ? color(fill) : "rgba(0,0,0,0)" } };
-      }),
-    } as Parameters<GeoJSONSource["setData"]>[0];
-    const source = map.getSource("tematik") as GeoJSONSource | undefined;
-    if (source) source.setData(data);
-    else {
-      const below = map.getLayer("kota-luar") ? "kota-luar" : map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
-      const hatch = hatchPattern(color("--color-text-secondary"));
-      if (map.hasImage("arsir")) map.updateImage("arsir", hatch);
-      else map.addImage("arsir", hatch, { pixelRatio: 2 });
-      map.addSource("tematik", { type: "geojson", data });
-      map.addLayer({ id: "tematik-isi", type: "fill", source: "tematik", paint: { "fill-color": ["to-color", ["get", "warna"]], "fill-opacity": 0.55 } }, below);
-      map.addLayer({ id: "tematik-arsir", type: "fill", source: "tematik", paint: { "fill-pattern": "arsir", "fill-opacity": 0.6 } }, below);
-      map.addLayer(
-        { id: "tematik-garis", type: "line", source: "tematik", paint: { "line-color": color("--color-text-primary"), "line-width": 1, "line-opacity": 0.7 } },
-        below,
-      );
-    }
-    map.setFilter("tematik-arsir", ["in", ["get", "slug"], ["literal", thematic.hatched ?? []]]);
-    container.dataset.tematik = thematic.name;
-  };
-  map.on("style.load", drawThematic);
-
-  // Batas kota digambar di bawah label peta dasar, tetapi di atas lapisan tematik: lapisan tematik disisipkan di bawah
-  // "kota-luar" bila sudah ada. Seperti lapisan lain, semuanya digambar ulang setiap kali gaya (tema) berganti.
-  let border: CityOutline | null = null;
-  const drawBorder = () => {
-    if (!styleReady(drawBorder)) return;
-    const container = map.getContainer();
-    if (!border) {
-      for (const id of BORDER_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource("kota")) map.removeSource("kota");
-      delete container.dataset.batasKota;
-      return;
-    }
-    const data = {
-      type: "FeatureCollection" as const,
-      features: [
-        { type: "Feature" as const, properties: { bagian: "luar" }, geometry: outsideCity(border) },
-        { type: "Feature" as const, properties: { bagian: "batas" }, geometry: border },
-      ],
-    } as Parameters<GeoJSONSource["setData"]>[0];
-    const source = map.getSource("kota") as GeoJSONSource | undefined;
-    if (source) source.setData(data);
-    else {
-      const css = getComputedStyle(document.documentElement);
-      const color = (name: string) => css.getPropertyValue(name).trim();
-      const label = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
-      const width = (from: number, to: number) => ["interpolate", ["linear"], ["zoom"], 10, from, 15, to] as never;
-      map.addSource("kota", { type: "geojson", data });
-      map.addLayer({ id: "kota-luar", type: "fill", source: "kota", filter: ["==", ["get", "bagian"], "luar"], paint: { "fill-color": color("--color-bg-canvas"), "fill-opacity": 0.45 } }, label);
-      map.addLayer(
-        {
-          id: "kota-halo",
-          type: "line",
-          source: "kota",
-          filter: ["==", ["get", "bagian"], "batas"],
-          layout: { "line-join": "round" },
-          paint: { "line-color": color("--color-bg-canvas"), "line-width": width(5, 8), "line-opacity": 0.85 },
-        },
-        label,
-      );
-      map.addLayer(
-        {
-          id: "kota-garis",
-          type: "line",
-          source: "kota",
-          filter: ["==", ["get", "bagian"], "batas"],
-          paint: { "line-color": color("--color-text-primary"), "line-width": width(2.5, 4), "line-dasharray": [2, 1.5] },
-        },
-        label,
-      );
-    }
-    // Nilainya tema gaya yang memuat garis ini, jadi terlihat bahwa garisnya digambar ulang setelah tema berganti.
-    container.dataset.batasKota = night ? "gelap" : "terang";
-  };
-  map.on("style.load", drawBorder);
-
   // Kandidat: lingkaran berlubang bergaris warna kategori (issue #199), lebih kecil dari marker dan tanpa warna status.
   // Mulai CANDIDATE_ICON_ZOOM lingkarannya membesar dan memuat ikon kategori, supaya kategori tidak ditandai warna saja,
   // dan mulai CANDIDATE_FULL_ZOOM ukurannya penuh.
@@ -304,10 +213,8 @@ export function mountMap(options: Options): MapHandle {
     const source = map.getSource("kandidat") as GeoJSONSource | undefined;
     if (source) source.setData(data);
     else {
-      const css = getComputedStyle(document.documentElement);
-      const color = (name: string) => css.getPropertyValue(name).trim();
       for (const category of CATEGORIES) {
-        const image = categoryIcon(category, color(CATEGORY_VAR[category]));
+        const image = categoryIcon(category, cssColor(CATEGORY_VAR[category]));
         if (map.hasImage(`kategori-${category}`)) map.updateImage(`kategori-${category}`, image);
         else map.addImage(`kategori-${category}`, image, { pixelRatio: CANDIDATE_ICON_RATIO });
       }
@@ -318,8 +225,8 @@ export function mountMap(options: Options): MapHandle {
         source: "kandidat",
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, CANDIDATE_ICON_ZOOM - 0.01, 5, CANDIDATE_ICON_ZOOM, 8.5, CANDIDATE_FULL_ZOOM - 0.01, 9.5, CANDIDATE_FULL_ZOOM, 11],
-          "circle-color": color("--color-bg-canvas"),
-          "circle-stroke-color": ["match", ["get", "category"], ...CATEGORIES.flatMap((c) => [c, color(CATEGORY_VAR[c])]), color("--color-icon-secondary")] as never,
+          "circle-color": cssColor("--color-bg-canvas"),
+          "circle-stroke-color": ["match", ["get", "category"], ...CATEGORIES.flatMap((c) => [c, cssColor(CATEGORY_VAR[c])]), cssColor("--color-icon-secondary")] as never,
           "circle-stroke-width": ["step", ["zoom"], 2.5, CANDIDATE_FULL_ZOOM, 3],
         },
       });
@@ -329,8 +236,8 @@ export function mountMap(options: Options): MapHandle {
         source: "kandidat",
         paint: {
           "circle-radius": ["step", ["zoom"], 9, CANDIDATE_ICON_ZOOM, 12, CANDIDATE_FULL_ZOOM, 14],
-          "circle-color": color("--color-bg-canvas"),
-          "circle-stroke-color": color("--color-text-primary"),
+          "circle-color": cssColor("--color-bg-canvas"),
+          "circle-stroke-color": cssColor("--color-text-primary"),
           "circle-stroke-width": 4,
         },
       });
@@ -462,14 +369,8 @@ export function mountMap(options: Options): MapHandle {
       // hanya berbeda di properti yang bisa di-diff.
       map.setStyle(night ? STYLE.gelap : STYLE.terang, { diff: false } as Parameters<typeof map.setStyle>[1]);
     },
-    setBorder(value) {
-      border = value;
-      drawBorder();
-    },
-    setThematic(value) {
-      thematic = value;
-      drawThematic();
-    },
+    setBorder: border.set,
+    setThematic: thematic.set,
     destroy() {
       stopRenewal();
       map.remove();

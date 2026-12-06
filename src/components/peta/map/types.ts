@@ -54,3 +54,12 @@ export type MapHandle = {
   setThematic(value: Thematic | null): void;
   destroy(): void;
 };
+
+/**
+ * Apakah gaya peta sudah bisa menerima lapisan. Bila belum, `draw` dipanggil lagi setelah peta diam, sekali per fungsi
+ * gambar.
+ */
+export type StyleReady = (draw: () => void) => boolean;
+
+/** Nilai variabel CSS warna dari tema yang sedang aktif, mis. `--color-text-primary`, dalam bentuk yang dibaca Mapbox. */
+export type CssColor = (name: string) => string;
