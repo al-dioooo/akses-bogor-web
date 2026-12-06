@@ -16,7 +16,7 @@ export type {
   Status,
   VerificationSource,
 } from "./types";
-export { ApiError, apiHeaders, apiPost, apiUrl, visitorHeaders, visitorIp } from "./http";
+export { ApiError, apiHeaders, apiPost, apiUrl, call, visitorHeaders, visitorIp } from "./http";
 export type { PlaceFilters, PostBody } from "./http";
 export { byAdmin, getPlace, getPlaces, getStats, placeExists } from "./places";
 export type { PlaceDetail, PlaceList, PlaceListItem, Stats } from "./places";
