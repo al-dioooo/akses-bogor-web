@@ -3,7 +3,7 @@ import type { CityOutline } from "@/lib/api";
 type Ring = [number, number][];
 
 /**
- * Kotak di luar AREA peta (mount.ts), supaya tepi lapisan "luar kota" tidak pernah terlihat, juga saat peta digeser ke
+ * Kotak di luar AREA peta (map/constants.ts), supaya tepi lapisan "luar kota" tidak pernah terlihat, juga saat peta digeser ke
  * batasnya pada zoom terkecil.
  */
 const WORLD: Ring = [

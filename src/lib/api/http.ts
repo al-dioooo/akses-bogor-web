@@ -61,8 +61,9 @@ export function visitorIp(requestHeaders: Pick<Headers, "get">) {
  */
 export async function apiHeaders(): Promise<Record<string, string>> {
   if (!process.env.WEB_SERVER_SECRET) return { accept: "application/json" };
-  // Diimpor saat dipanggil: komponen klien ikut mengimpor konstanta dari modul ini, dan next/headers hanya boleh ada
-  // di sisi server.
+  // Diimpor saat dipanggil: komponen klien mengimpor konstanta dari `@/lib/api`, dan index.ts ikut memuat modul ini,
+  // sedangkan next/headers hanya boleh ada di sisi server. Karena itu next/headers tetap diimpor dinamis dan modul ini
+  // tidak memakai `server-only`.
   const { headers } = await import("next/headers");
   return visitorHeaders(await headers());
 }
