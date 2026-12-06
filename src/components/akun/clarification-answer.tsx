@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { sendClarificationAnswer } from "@/app/akun/actions";
 import { PhotoTagOptions } from "@/components/laporkan/photo-tag-options";
+import { uploadPhoto } from "@/components/laporkan/send";
 import type { PhotoTag } from "@/lib/api";
 import { ACCEPT_ATTRIBUTE, PhotoError, shrinkPhoto } from "@/lib/foto";
 import { buttonClass } from "@/ui/button-styles";
@@ -14,17 +15,6 @@ import { IconCircleCheck, IconPhoto, IconSend, IconTrash } from "@/ui/icons";
 import { FieldError, FormAlert } from "./form-parts";
 
 type Added = { key: string; preview: string; id: string; tag: PhotoTag | ""; caption: string };
-
-/** Unggah satu foto yang sudah diperkecil lewat server web (ADR-0031), sama dengan Laporkan. */
-async function upload(blob: Blob): Promise<{ id: string } | { pesan: string }> {
-  try {
-    const response = await fetch("/laporkan/foto", { method: "POST", headers: { "content-type": "image/jpeg" }, body: blob });
-    const body = (await response.json().catch(() => ({}))) as { id?: string; pesan?: string };
-    return response.ok && body.id ? { id: body.id } : { pesan: body.pesan ?? "" };
-  } catch {
-    return { pesan: "" };
-  }
-}
 
 /**
  * Jawaban klarifikasi pelapor (FR-41, ADR-0036): teks dan foto baru bertag, dengan total foto laporan paling banyak 10.
@@ -53,12 +43,14 @@ export function ClarificationAnswer({ reportId, remaining }: { reportId: string;
       setStatus(t("uploading", { name: file.name }));
       try {
         const shrunk = await shrinkPhoto(file);
-        const result = await upload(shrunk.blob);
-        if ("pesan" in result) {
-          setStatus(t("uploadFailed", { name: file.name, message: result.pesan }));
+        // Unggah lewat server web (ADR-0031), sama dengan Laporkan.
+        const answer = await uploadPhoto(shrunk.blob, () => undefined);
+        if (answer.status !== 201 || !("id" in answer.body)) {
+          setStatus(t("uploadFailed", { name: file.name, message: answer.body.pesan ?? "" }));
           continue;
         }
-        setPhotos((current) => [...current, { key: crypto.randomUUID(), preview: URL.createObjectURL(shrunk.blob), id: result.id, tag: "", caption: "" }]);
+        const id = answer.body.id;
+        setPhotos((current) => [...current, { key: crypto.randomUUID(), preview: URL.createObjectURL(shrunk.blob), id, tag: "", caption: "" }]);
         setStatus(t("uploaded", { name: file.name }));
       } catch (problem) {
         setStatus(problem instanceof PhotoError ? problems(problem.problem, { name: file.name }) : t("uploadFailed", { name: file.name, message: "" }));
