@@ -5,17 +5,9 @@ import type { GeoJSONSource, Map as MapboxMap } from "mapbox-gl";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { AREA, STYLE } from "@/components/peta/map/constants";
+import { fetchToken, scheduleRenewal, withToken } from "@/components/peta/map/token";
 import type { Obstacle, WalkingRoute } from "@/lib/agen-rute";
-import type { MapToken } from "@/lib/api";
 import { hasWebGL, motionReduced, readTheme, watchPreferences } from "@/lib/preferences";
-
-const RENEW_BEFORE_MS = 5 * 60_000;
-
-async function fetchToken(): Promise<MapToken> {
-  const response = await fetch("/peta/kunci", { cache: "no-store" });
-  if (!response.ok) throw new Error("token peta tidak tersedia");
-  return (await response.json()) as MapToken;
-}
 
 /** Warna token desain dalam bentuk yang dibaca Mapbox, mis. "#6440e8". */
 const token = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -70,7 +62,7 @@ export function RouteMap({ route, obstacles, name }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    let renewTimer: number | undefined;
+    let stopRenewal: (() => void) | undefined;
     let unwatch: (() => void) | undefined;
     (async () => {
       if (!hasWebGL()) return setState("tidak-ada");
@@ -100,12 +92,7 @@ export function RouteMap({ route, obstacles, name }: Props) {
             "ScrollZoomBlocker.CmdMessage": tp("cmdScroll"),
             "TouchPanBlocker.Message": tp("twoFingers"),
           },
-          transformRequest: (url) => {
-            if (!/^https:\/\/([a-z0-9-]+\.)*mapbox\.com\//.test(url) || !url.includes("access_token=")) return { url };
-            const next = new URL(url);
-            next.searchParams.set("access_token", current.token);
-            return { url: next.toString() };
-          },
+          transformRequest: (url) => ({ url: withToken(url, current.token) }),
         });
         instance.addControl(new mapboxgl.AttributionControl({ compact: false }), "bottom-right");
         instance.touchZoomRotate.disableRotation();
@@ -176,23 +163,23 @@ export function RouteMap({ route, obstacles, name }: Props) {
           night = next;
           instance.setStyle(night ? STYLE.gelap : STYLE.terang);
         });
-        const renew = async () => {
-          try {
-            current = await fetchToken();
-            mapboxgl.accessToken = current.token;
-            renewTimer = window.setTimeout(renew, Math.max(Date.parse(current.expiresAt) - Date.now() - RENEW_BEFORE_MS, 60_000));
-          } catch {
-            renewTimer = window.setTimeout(renew, 60_000);
-          }
-        };
-        renewTimer = window.setTimeout(renew, Math.max(Date.parse(current.expiresAt) - Date.now() - RENEW_BEFORE_MS, 1000));
+        // Jeda sesudah token baru paling pendek semenit di sini (halaman Peta: satu detik).
+        stopRenewal = scheduleRenewal(
+          current,
+          fetchToken,
+          (next) => {
+            current = next;
+            mapboxgl.accessToken = next.token;
+          },
+          60_000,
+        );
       } catch {
         if (!cancelled) setState("tidak-ada");
       }
     })();
     return () => {
       cancelled = true;
-      window.clearTimeout(renewTimer);
+      stopRenewal?.();
       unwatch?.();
       map.current?.remove();
       map.current = null;
