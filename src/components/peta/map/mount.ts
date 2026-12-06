@@ -7,9 +7,10 @@ import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rec
 import { outsideCity } from "./city";
 import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
-import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
+import { CANDIDATE_ICON_RATIO, categoryIcon } from "./images";
+import { thematicLayer } from "./layers/thematic";
 import { scheduleRenewal, withToken } from "./token";
-import type { MapHandle, Thematic } from "./types";
+import type { MapHandle } from "./types";
 
 /** Lapisan batas kota, dari atas ke bawah. */
 const BORDER_LAYERS = ["kota-garis", "kota-halo", "kota-luar"];
@@ -87,6 +88,26 @@ export function mountMap(options: Options): MapHandle {
   // Mapbox hanya membaca prefers-reduced-motion; "Kurangi gerakan" di header juga harus mematikan animasi peta.
   map._prefersReducedMotion = (animation) => motionReduced() && !animation?.essential;
   map.getCanvas().setAttribute("aria-describedby", options.describedBy);
+
+  // Gaya yang belum selesai dimuat (juga saat tile atau sumber lain masih dimuat) belum bisa menerima lapisan. Gambar yang
+  // datang saat itu menunggu peta diam, sekali per fungsi gambar, lalu dicoba lagi.
+  const waitingDraws = new Set<() => void>();
+  const styleReady = (draw: () => void) => {
+    if (map.isStyleLoaded()) return true;
+    if (!waitingDraws.has(draw)) {
+      waitingDraws.add(draw);
+      map.once("idle", () => {
+        waitingDraws.delete(draw);
+        draw();
+      });
+    }
+    return false;
+  };
+
+  // Urutan pendaftaran di "style.load" tetap lapisan tematik, batas kota, lalu kandidat: setelah gaya berganti, lapisan
+  // tematik digambar lebih dulu, lalu batas kota di atasnya.
+  const thematic = thematicLayer(map, styleReady, cssColor);
+  map.on("style.load", thematic.draw);
 
   const markers = new Map<string, HTMLButtonElement>();
   const pins = new Map<string, mapboxgl.Marker>();
@@ -172,62 +193,6 @@ export function mountMap(options: Options): MapHandle {
   map.on("error", () => {
     if (!ready && !map.isStyleLoaded()) options.onFail();
   });
-
-  // Gaya yang belum selesai dimuat (juga saat tile atau sumber lain masih dimuat) belum bisa menerima lapisan. Gambar yang
-  // datang saat itu menunggu peta diam, sekali per fungsi gambar, lalu dicoba lagi.
-  const waitingDraws = new Set<() => void>();
-  const styleReady = (draw: () => void) => {
-    if (map.isStyleLoaded()) return true;
-    if (!waitingDraws.has(draw)) {
-      waitingDraws.add(draw);
-      map.once("idle", () => {
-        waitingDraws.delete(draw);
-        draw();
-      });
-    }
-    return false;
-  };
-
-  // Lapisan tematik digambar di bawah batas kota (atau label peta dasar) dan di bawah marker (elemen HTML). Gaya baru
-  // (tema berganti) menghapus semua lapisan, jadi lapisan digambar ulang dengan warna tema saat itu setiap kali gaya
-  // selesai dimuat.
-  let thematic: Thematic | null = null;
-  const drawThematic = () => {
-    if (!styleReady(drawThematic)) return;
-    const container = map.getContainer();
-    if (!thematic) {
-      for (const id of ["tematik-garis", "tematik-arsir", "tematik-isi"]) if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource("tematik")) map.removeSource("tematik");
-      delete container.dataset.tematik;
-      return;
-    }
-    const { boundaries, colors } = thematic;
-    const data = {
-      type: "FeatureCollection" as const,
-      features: boundaries.features.map((f) => {
-        const fill = colors[f.properties.slug];
-        return { ...f, properties: { ...f.properties, warna: fill ? cssColor(fill) : "rgba(0,0,0,0)" } };
-      }),
-    } as Parameters<GeoJSONSource["setData"]>[0];
-    const source = map.getSource("tematik") as GeoJSONSource | undefined;
-    if (source) source.setData(data);
-    else {
-      const below = map.getLayer("kota-luar") ? "kota-luar" : map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
-      const hatch = hatchPattern(cssColor("--color-text-secondary"));
-      if (map.hasImage("arsir")) map.updateImage("arsir", hatch);
-      else map.addImage("arsir", hatch, { pixelRatio: 2 });
-      map.addSource("tematik", { type: "geojson", data });
-      map.addLayer({ id: "tematik-isi", type: "fill", source: "tematik", paint: { "fill-color": ["to-color", ["get", "warna"]], "fill-opacity": 0.55 } }, below);
-      map.addLayer({ id: "tematik-arsir", type: "fill", source: "tematik", paint: { "fill-pattern": "arsir", "fill-opacity": 0.6 } }, below);
-      map.addLayer(
-        { id: "tematik-garis", type: "line", source: "tematik", paint: { "line-color": cssColor("--color-text-primary"), "line-width": 1, "line-opacity": 0.7 } },
-        below,
-      );
-    }
-    map.setFilter("tematik-arsir", ["in", ["get", "slug"], ["literal", thematic.hatched ?? []]]);
-    container.dataset.tematik = thematic.name;
-  };
-  map.on("style.load", drawThematic);
 
   // Batas kota digambar di bawah label peta dasar, tetapi di atas lapisan tematik: lapisan tematik disisipkan di bawah
   // "kota-luar" bila sudah ada. Seperti lapisan lain, semuanya digambar ulang setiap kali gaya (tema) berganti.
@@ -461,10 +426,7 @@ export function mountMap(options: Options): MapHandle {
       border = value;
       drawBorder();
     },
-    setThematic(value) {
-      thematic = value;
-      drawThematic();
-    },
+    setThematic: thematic.set,
     destroy() {
       stopRenewal();
       map.remove();
