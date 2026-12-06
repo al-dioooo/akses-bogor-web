@@ -1,11 +1,10 @@
 import { call } from "./akun";
-import { ApiError, apiHeaders, apiUrl, type Answer, type Category, type DistrictRef, type Facility, type Photo, type PhotoTag, type Reason, type Status } from "./api";
-import type { LatLng, NearbyPlace, ReportKind } from "./laporan";
+import { ApiError, apiHeaders, apiUrl, type Answer, type Category, type Clarification, type DistrictRef, type Facility, type Photo, type PhotoTag, type Reason, type RejectionReason, type ReportKind, type Status } from "./api";
+import type { LatLng, NearbyPlace } from "./laporan";
 
 // Tipe mengikuti docs/openapi.json di akses-bogor-api (route /verifier, /admin, dan /me/reports/{id}). Semua fungsi di
 // sini hanya dipanggil di server web dengan token sesi; browser tidak pernah memanggil API langsung (ADR-0029).
 
-export type RejectionReason = "di_luar_kota_bogor" | "duplikat" | "bukti_tidak_cukup" | "bukan_fasilitas_publik" | "konten_tidak_pantas" | "tidak_ada_klarifikasi";
 /** Alasan yang boleh dipilih verifikator; R6 hanya dipakai sistem (ADR-0036). */
 export const VERIFIER_REASONS = ["di_luar_kota_bogor", "duplikat", "bukti_tidak_cukup", "bukan_fasilitas_publik", "konten_tidak_pantas"] as const satisfies readonly RejectionReason[];
 
@@ -53,8 +52,6 @@ export type ReviewPhoto = {
   blur: BlurRegion[];
   clarificationId: string | null;
 };
-
-export type Clarification = { id: string; question: string; askedAt: string; dueAt: string; answer: string | null; answeredAt: string | null };
 
 export type Review = {
   id: string;

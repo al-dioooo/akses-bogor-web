@@ -1,9 +1,9 @@
 "use server";
 
 import { getTranslations } from "next-intl/server";
-import { ApiError } from "@/lib/api";
+import { ApiError, type RejectionReason } from "@/lib/api";
 import { sessionToken } from "@/lib/sesi";
-import { clarifyReport, moderatePhoto, publishReport, rejectReport, type ModerationPatch, type PublishInput, type RejectionReason, type ReviewPhoto } from "@/lib/verifikasi";
+import { clarifyReport, moderatePhoto, publishReport, rejectReport, type ModerationPatch, type PublishInput, type ReviewPhoto } from "@/lib/verifikasi";
 
 // Keputusan verifikator (FR-32, ADR-0036), dipanggil dari halaman pemeriksaan. Sesi, peran, laporan sendiri, dan
 // keputusan ganda diperiksa API; galatnya diteruskan dengan pesan dari API.

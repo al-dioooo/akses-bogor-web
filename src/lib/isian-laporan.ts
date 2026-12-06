@@ -1,6 +1,6 @@
-import { CATEGORIES, FACILITIES, type Answer, type Category, type DistrictRef, type Facility, type PhotoTag, type PlaceDetail, type Reason } from "./api";
+import { CATEGORIES, FACILITIES, type Answer, type Category, type DistrictRef, type Facility, type PhotoTag, type PlaceDetail, type Reason, type ReportKind } from "./api";
 import type { CandidatePrefill } from "./kandidat";
-import type { LatLng, ReportKind, ReportPayload } from "./laporan";
+import type { LatLng, ReportPayload } from "./laporan";
 
 // Model formulir Laporkan (FR-21 sampai FR-25): isian yang disimpan di draf perangkat (ADR-0033), pemeriksaan per
 // langkah, dan isi yang dikirim ke API. Teks galat ada di messages/id.json; di sini hanya kuncinya.
@@ -8,7 +8,6 @@ import type { LatLng, ReportKind, ReportPayload } from "./laporan";
 export const STEPS = ["1", "2", "3", "ringkasan"] as const;
 export type Step = (typeof STEPS)[number];
 
-export const PHOTO_TAGS = ["pintu_masuk", "toilet_difabel", "guiding_block", "lift", "lainnya"] as const satisfies readonly PhotoTag[];
 export const ANSWERS = ["tersedia", "tidak_tersedia", "tidak_perlu", "belum_tahu"] as const satisfies readonly Answer[];
 export const REASONS = ["tidak_ada", "rusak", "terhalang", "terbatas", "tidak_sesuai"] as const satisfies readonly Reason[];
 

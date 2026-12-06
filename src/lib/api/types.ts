@@ -9,10 +9,17 @@ export type Status = (typeof STATUSES)[number];
 export type Facility = (typeof FACILITIES)[number];
 export type Answer = "tersedia" | "tidak_tersedia" | "tidak_perlu" | "belum_tahu";
 export type Reason = "tidak_ada" | "rusak" | "terhalang" | "terbatas" | "tidak_sesuai";
-export type PhotoTag = "pintu_masuk" | "toilet_difabel" | "guiding_block" | "lift" | "lainnya";
+export const PHOTO_TAGS = ["pintu_masuk", "toilet_difabel", "guiding_block", "lift", "lainnya"] as const;
+export type PhotoTag = (typeof PHOTO_TAGS)[number];
 
 /** Kecamatan seperti yang disertakan pada tempat, laporan, dan kartu: slug dan nama saja. */
 export type DistrictRef = { slug: string; name: string };
+
+export type ReportKind = "baru" | "perubahan" | "kekurangan";
+/** Alasan penolakan laporan; `tidak_ada_klarifikasi` hanya dipakai sistem (ADR-0036). */
+export type RejectionReason = "di_luar_kota_bogor" | "duplikat" | "bukti_tidak_cukup" | "bukan_fasilitas_publik" | "konten_tidak_pantas" | "tidak_ada_klarifikasi";
+/** Satu pertanyaan klarifikasi verifikator dan jawaban pelapor (ADR-0036). */
+export type Clarification = { id: string; question: string; askedAt: string; dueAt: string; answer: string | null; answeredAt: string | null };
 
 /** Asal data tempat atau foto: laporan warga, atau bukti Street View (ADR-0057). */
 export type VerificationSource = "laporan" | "street_view";

@@ -1,4 +1,4 @@
-import { ApiError, apiHeaders, apiUrl } from "./api";
+import { ApiError, apiHeaders, apiUrl, type Clarification, type RejectionReason, type ReportKind } from "./api";
 
 // Tipe mengikuti docs/openapi.json di akses-bogor-api (route /auth dan /me). Semua fungsi di sini hanya dipanggil di
 // server: token sesi tidak pernah sampai ke kode browser (ADR-0029).
@@ -21,14 +21,6 @@ export type CodeSent = { resendAfterSeconds: number; expiresInSeconds: number };
 
 export const REPORT_STATUSES = ["menunggu", "klarifikasi", "diterbitkan", "ditolak"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
-export type ReportKind = "baru" | "perubahan" | "kekurangan";
-export type RejectionReason =
-  | "di_luar_kota_bogor"
-  | "duplikat"
-  | "bukti_tidak_cukup"
-  | "bukan_fasilitas_publik"
-  | "konten_tidak_pantas"
-  | "tidak_ada_klarifikasi";
 
 export type MyReport = {
   id: string;
@@ -100,7 +92,7 @@ export type MyReportDetail = Pick<MyReport, "id" | "kind" | "status" | "placeId"
   placeName: string;
   /** Foto laporan; jawaban klarifikasi boleh menambah sampai total 10 (ADR-0023). */
   photos: number;
-  clarifications: { id: string; question: string; askedAt: string; dueAt: string; answer: string | null; answeredAt: string | null }[];
+  clarifications: Clarification[];
 };
 
 /** `null` bila laporan tidak ada atau milik akun lain. */

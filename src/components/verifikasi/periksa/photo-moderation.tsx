@@ -3,8 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { moderateReportPhoto } from "@/app/(dasbor)/verifikasi/actions";
-import type { PhotoTag } from "@/lib/api";
-import { PHOTO_TAGS } from "@/lib/isian-laporan";
+import { PHOTO_TAGS, type PhotoTag } from "@/lib/api";
 import type { ModerationPatch, ReviewPhoto } from "@/lib/verifikasi";
 import { buttonClass } from "@/ui/button-styles";
 import { fieldClass } from "@/ui/field-styles";
