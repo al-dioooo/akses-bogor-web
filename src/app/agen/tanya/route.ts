@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { askAgen } from "@/lib/agen";
 import { assistantAskFrom } from "@/lib/agen-rute-isian";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 
 /**

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 import { visitorRouteObstacles } from "@/lib/tanya-rute";
 

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { routeObstacles } from "@/lib/agen-rute";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 
 /** Hambatan yang tercatat di OpenStreetMap di dekat garis rute (ADR-0042), hanya untuk ditampilkan kepada pengguna. */

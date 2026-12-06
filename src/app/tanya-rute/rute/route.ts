@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { pointFrom, routeTargetFrom } from "@/lib/agen-rute-isian";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { profileFrom } from "@/lib/rute-aksesibel";
 import { accessibleRoute } from "@/lib/rute-aksesibel-api";
 import { sessionToken } from "@/lib/sesi";

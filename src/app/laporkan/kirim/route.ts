@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { sendReport, type ReportPayload } from "@/lib/laporan";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 
 /** Kirim laporan ke antrean verifikasi (FR-20 sampai FR-27). Butuh sesi; tanpa sesi web mengarahkan ke Masuk. */

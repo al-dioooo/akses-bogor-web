@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { uploadPhoto } from "@/lib/laporan";
-import { apiFailure, failure, fromOtherSite, reply } from "@/lib/laporan-proxy";
+import { apiFailure, failure, fromOtherSite, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
