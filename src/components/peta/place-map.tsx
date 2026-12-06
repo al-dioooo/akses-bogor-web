@@ -13,6 +13,7 @@ import { PlacePin } from "@/ui/place-pin";
 import { CandidateList } from "./candidate-list";
 import { CandidateSummary } from "./candidate-summary";
 import { CategoryLegend, MapLegend } from "./legend";
+import { listStatus } from "./list-status";
 import { LocatePanel } from "./locate";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
@@ -149,15 +150,11 @@ export function PlaceMap({
   const ready = state === "siap";
   useThematicMap(map, ready, { theme, thematicKey, boundaries, loadBoundaries });
 
-  // Daftar mengikuti bagian peta yang terlihat. Sebelum peta siap, tanpa peta, atau saat panel menutup seluruh peta (lembar
-  // penuh), daftar berisi semua lokasi.
-  const followsView = ready && inView !== null;
-  const shown = followsView ? places.filter((p) => inView.has(p.id)) : places;
-  const shownCandidates = layerCandidates && (followsView ? layerCandidates.filter((c) => inView.has(c.id)) : layerCandidates);
+  const { shown, shownCandidates, title, count } = listStatus(ready, inView, places, layerCandidates);
   // Tanpa lokasi sama sekali, kepala panel (yang selalu terlihat) membawa pesannya: belum ada data, atau filter terlalu
   // sempit.
   const empty = tj(filtered ? "results.emptyTitle" : "results.noDataTitle");
-  const status = places.length === 0 ? empty : followsView ? t("list.count", { shown: shown.length, total: places.length }) : t("count", { total: places.length });
+  const status = count ? t(count.key, count.values) : empty;
 
   /** Membuka panel daftar di tabel atau daftar lapisan tematik, lalu memindahkan fokus ke sana. */
   function showTable(id: string) {
@@ -288,7 +285,7 @@ export function PlaceMap({
           setHeight("kecil");
           toggle.current?.focus();
         }}
-        title={t(followsView && places.length > 0 ? "list.inView" : "list.title")}
+        title={t(title)}
         status={status}
         headingRef={listHeading}
         toggleRef={toggle}
