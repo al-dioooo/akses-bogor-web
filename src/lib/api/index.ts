@@ -1,28 +1,11 @@
 import { connection } from "next/server";
+import type { Answer, Category, Facility, FacilitySummary, Photo, Reason, Status, VerificationSource } from "./types";
 
-// Tipe mengikuti docs/openapi.json di akses-bogor-api. Nilai enum adalah nilai produk; teks untuk
-// pengguna disusun dari messages/id.json.
-export const CATEGORIES = ["kampus", "masjid", "halte", "rumah_sakit"] as const;
-export const STATUSES = ["aksesibel", "sebagian", "tidak_aksesibel", "belum_diketahui"] as const;
-export const FACILITIES = ["ramp", "toilet_difabel", "guiding_block", "lift"] as const;
-
-export type Category = (typeof CATEGORIES)[number];
-export type Status = (typeof STATUSES)[number];
-export type Facility = (typeof FACILITIES)[number];
-export type Answer = "tersedia" | "tidak_tersedia" | "tidak_perlu" | "belum_tahu";
-export type Reason = "tidak_ada" | "rusak" | "terhalang" | "terbatas" | "tidak_sesuai";
-export type PhotoTag = "pintu_masuk" | "toilet_difabel" | "guiding_block" | "lift" | "lainnya";
+// Pintu masuk `@/lib/api` dan `./api`. Ekspor ulang dari modul di folder ini ditulis per nama, tanpa `export *`.
+export { CATEGORIES, FACILITIES, STATUSES } from "./types";
+export type { Answer, Category, Facility, FacilitySummary, Photo, PhotoTag, Reason, Status, VerificationSource } from "./types";
 
 export type District = { slug: string; name: string; city: string; places: number };
-
-/** Asal data tempat atau foto: laporan warga, atau bukti Street View (ADR-0057). */
-export type VerificationSource = "laporan" | "street_view";
-
-/** `source` kosong di API lama, dianggap `laporan`. */
-export type Photo = { id: string; url: string | null; alt: string; caption: string | null; tag: PhotoTag; source?: VerificationSource };
-
-/** Ringkasan "X dari Y fasilitas" (ADR-0018). */
-export type FacilitySummary = { available: number; relevant: number; unknown: number };
 
 export type PlaceListItem = {
   id: string;
