@@ -102,6 +102,16 @@ export function mountMap(options: Options): MapHandle {
   const candidates = candidateLayer(map, styleReady, cssColor);
   map.on("style.load", candidates.draw);
 
+  map.on("click", (event) => {
+    // Klik pada marker lokasi (tombol HTML di atas kanvas) bukan klik kandidat.
+    if (event.originalEvent.target instanceof Element && event.originalEvent.target.closest(".mapboxgl-marker")) return;
+    const id = candidates.at(event.point);
+    if (id) options.onSelect(id);
+  });
+  map.on("mousemove", (event) => {
+    map.getCanvas().style.cursor = candidates.at(event.point) ? "pointer" : "";
+  });
+
   const markers = new Map<string, HTMLButtonElement>();
   const pins = new Map<string, mapboxgl.Marker>();
   let user: mapboxgl.Marker | undefined;
@@ -185,38 +195,6 @@ export function mountMap(options: Options): MapHandle {
   // Galat sebelum gaya peta termuat (mis. token ditolak) berarti peta gagal; galat satu tile sesudahnya diabaikan.
   map.on("error", () => {
     if (!ready && !map.isStyleLoaded()) options.onFail();
-  });
-
-  // Lingkaran kandidat kecil, jadi sentuhan atau klik dalam 12 px dari titiknya ikut memilihnya (target 24 × 24 px);
-  // yang terdekat menang.
-  const candidateAt = (point: mapboxgl.Point) => {
-    if (!candidates.items().length || !map.getLayer("kandidat")) return null;
-    const hits = map.queryRenderedFeatures(
-      [
-        [point.x - 12, point.y - 12],
-        [point.x + 12, point.y + 12],
-      ],
-      { layers: ["kandidat"] },
-    );
-    let nearest: string | null = null;
-    let distance = Infinity;
-    for (const hit of hits) {
-      const candidate = candidates.get(String((hit as { properties?: { id?: unknown } }).properties?.id));
-      if (!candidate) continue;
-      const { x, y } = map.project([candidate.lng, candidate.lat]);
-      const d = Math.hypot(x - point.x, y - point.y);
-      if (d < distance) [nearest, distance] = [candidate.id, d];
-    }
-    return nearest;
-  };
-  map.on("click", (event) => {
-    // Klik pada marker lokasi (tombol HTML di atas kanvas) bukan klik kandidat.
-    if (event.originalEvent.target instanceof Element && event.originalEvent.target.closest(".mapboxgl-marker")) return;
-    const id = candidateAt(event.point);
-    if (id) options.onSelect(id);
-  });
-  map.on("mousemove", (event) => {
-    map.getCanvas().style.cursor = candidateAt(event.point) ? "pointer" : "";
   });
 
   const stopRenewal = scheduleRenewal(

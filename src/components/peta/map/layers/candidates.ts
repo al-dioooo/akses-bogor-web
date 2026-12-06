@@ -1,4 +1,4 @@
-import type { GeoJSONSource, Map as MapboxMap } from "mapbox-gl";
+import type { GeoJSONSource, Map as MapboxMap, Point } from "mapbox-gl";
 import { CATEGORIES } from "@/lib/api";
 import { CATEGORY_VAR } from "@/ui/category-pin";
 import type { MapCandidate } from "../../places";
@@ -89,6 +89,30 @@ export function candidateLayer(map: MapboxMap, styleReady: StyleReady, cssColor:
     /** Kandidat yang sedang tampil, kosong selama lapisannya disembunyikan. */
     items: (): readonly MapCandidate[] => candidates?.items ?? [],
     get: (id: string) => byId.get(id),
+    /**
+     * Kandidat di titik kanvas, atau null. Lingkaran kandidat kecil, jadi sentuhan atau klik dalam 12 px dari titiknya ikut
+     * memilihnya (target 24 × 24 px); yang terdekat menang.
+     */
+    at(point: Point) {
+      if (!candidates || !map.getLayer("kandidat")) return null;
+      const hits = map.queryRenderedFeatures(
+        [
+          [point.x - 12, point.y - 12],
+          [point.x + 12, point.y + 12],
+        ],
+        { layers: ["kandidat"] },
+      );
+      let nearest: string | null = null;
+      let distance = Infinity;
+      for (const hit of hits) {
+        const candidate = byId.get(String((hit as { properties?: { id?: unknown } }).properties?.id));
+        if (!candidate) continue;
+        const { x, y } = map.project([candidate.lng, candidate.lat]);
+        const d = Math.hypot(x - point.x, y - point.y);
+        if (d < distance) [nearest, distance] = [candidate.id, d];
+      }
+      return nearest;
+    },
     /** Menandai kandidat yang dipilih dengan lingkaran tebal; id lokasi atau null menghapus tandanya. */
     select(id: string | null) {
       selected = id;
