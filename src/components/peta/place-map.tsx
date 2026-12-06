@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
-import type { CandidateSource, DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority, MapToken } from "@/lib/api";
+import type { CandidateSource, DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority } from "@/lib/api";
 import { hasWebGL, readTheme, watchPreferences } from "@/lib/preferences";
 import { buttonClass } from "@/ui/button-styles";
 import { Icon } from "@/ui/icon";
@@ -17,6 +17,7 @@ import { CategoryLegend, MapLegend } from "./legend";
 import { LocatePanel, useLocate } from "./locate";
 import { NO_INSETS, type Insets, type Rect } from "./map/area";
 import type { MapHandle } from "./map/mount";
+import { fetchToken } from "./map/token";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
@@ -34,12 +35,6 @@ import type { MapCandidate, MapPlace } from "./places";
 import { useMediaQuery } from "./use-media-query";
 
 type MapState = "awal" | "memuat" | "siap" | "tanpa-webgl" | "galat";
-
-async function fetchToken(): Promise<MapToken> {
-  const response = await fetch("/peta/kunci", { cache: "no-store" });
-  if (!response.ok) throw new Error("token peta tidak tersedia");
-  return (await response.json()) as MapToken;
-}
 
 /** Elemen yang mengambang di atas peta. Marker di bawahnya tidak terlihat, jadi tidak boleh bisa difokus (WCAG 2.4.11). */
 const OVERLAYS = ".peta-cari, .peta-lapisan, .peta-kontrol, .peta-kunci, .peta-pilihan, .peta-lokasi";

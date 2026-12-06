@@ -7,6 +7,7 @@ import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rec
 import { outsideCity } from "./city";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
+import { withToken } from "./token";
 import type { MapHandle, Thematic } from "./types";
 
 /** Lapisan batas kota, dari atas ke bawah. */
@@ -48,14 +49,6 @@ type Options = {
   /** Dipanggil dengan salinan marker setiap kali lokasi di peta berganti. */
   onMarkers: (markers: ReadonlyMap<string, HTMLButtonElement>) => void;
 };
-
-/** Mengganti token di URL Mapbox dengan token terbaru, termasuk URL tile dari TileJSON yang membawa token lama. */
-function withToken(url: string, token: string) {
-  if (!/^https:\/\/([a-z0-9-]+\.)*mapbox\.com\//.test(url) || !url.includes("access_token=")) return url;
-  const next = new URL(url);
-  next.searchParams.set("access_token", token);
-  return next.toString();
-}
 
 /** Peta Mapbox GL JS untuk halaman Peta (ADR-0016): marker HTML berupa tombol, tanpa rotasi dan kemiringan. */
 export function mountMap(options: Options): MapHandle {
