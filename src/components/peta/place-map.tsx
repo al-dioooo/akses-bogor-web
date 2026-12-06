@@ -3,7 +3,7 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import type { CandidateSource, DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority } from "@/lib/api";
 import { hasWebGL, readTheme, watchPreferences } from "@/lib/preferences";
@@ -15,9 +15,9 @@ import { CandidateList } from "./candidate-list";
 import { CandidateSummary } from "./candidate-summary";
 import { CategoryLegend, MapLegend } from "./legend";
 import { LocatePanel, useLocate } from "./locate";
-import { NO_INSETS, type Insets, type Rect } from "./map/area";
 import type { MapHandle } from "./map/mount";
 import { fetchToken } from "./map/token";
+import { measure } from "./measure";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
@@ -33,57 +33,9 @@ import { AccessibilityList } from "./tematik/accessibility-list";
 import { scoreClass } from "./tematik/aksesibel";
 import type { MapCandidate, MapPlace } from "./places";
 import { useMediaQuery } from "./use-media-query";
+import { usePanelLayout } from "./use-panel-layout";
 
 type MapState = "awal" | "memuat" | "siap" | "tanpa-webgl" | "galat";
-
-/** Elemen yang mengambang di atas peta. Marker di bawahnya tidak terlihat, jadi tidak boleh bisa difokus (WCAG 2.4.11). */
-const OVERLAYS = ".peta-cari, .peta-lapisan, .peta-kontrol, .peta-kunci, .peta-pilihan, .peta-lokasi";
-/** Tinggi satu baris kunci prioritas yang ringkas (tombol 44 px dan bingkainya). */
-const KEY_LINE = 56;
-
-/**
- * Bagian atas main yang terpakai pencarian dan kontrol (batas tinggi panel setengah), bagian peta yang tertutup panel
- * daftar, persegi setiap elemen yang mengambang di atas peta, dan tinggi terbesar kunci prioritas supaya tidak masuk ke
- * balik panel atau Bottom nav. Panel samping (mulai 768 px) menutup sisi kiri, lembar bawah menutup bagian bawah dan
- * pencarian bagian atas. Bottom nav di layar lebar menutup bagian bawah, selebar padding bawah main.
- */
-function measure(main: HTMLElement): { top: number; insets: Insets; covers: Rect[]; camera: Insets; keyRoom: number | null; keyHidden: boolean } {
-  const box = main.getBoundingClientRect();
-  const rectOf = (element: Element): Rect => {
-    const rect = element.getBoundingClientRect();
-    return { left: rect.left - box.left, top: rect.top - box.top, right: rect.right - box.left, bottom: rect.bottom - box.top };
-  };
-  const below = (selector: string) => {
-    const element = main.querySelector(selector);
-    return element ? rectOf(element).bottom : 0;
-  };
-  // Kunci prioritas tidak ikut dihitung: tingginya sendiri dibatasi oleh panel (keyRoom).
-  const top = Math.ceil(Math.max(below(".peta-cari"), below(".peta-kontrol"), below(".peta-lapisan")));
-  const panel = main.querySelector(".peta-lembar")?.getBoundingClientRect();
-  const paddingBottom = Number.parseFloat(getComputedStyle(main).paddingBottom) || 0;
-  const side = !!panel && panel.width < box.width * 0.75;
-  const key = main.querySelector(".peta-kunci")?.getBoundingClientRect();
-  // Kunci berhenti 8 px di atas lembar bawah, atau di atas padding bawah main (Bottom nav) di layar lebar. Bila satu
-  // baris kunci pun tidak muat (lembar setengah di ponsel pendek), kunci disembunyikan, supaya tidak ada tombol atau
-  // tautan yang terpotong tetapi masih bisa difokus.
-  // Atribusi peta di atas lembar bawah juga tidak boleh tertutup kunci, supaya tautannya tetap bisa diketuk.
-  const attribution = main.querySelector(".mapboxgl-ctrl-attrib")?.getBoundingClientRect();
-  const floor = Math.min(side || !panel ? box.bottom - paddingBottom : panel.top, attribution && !side && attribution.top > (key?.top ?? 0) ? attribution.top : Infinity);
-  const keyRoom = key ? Math.max(0, Math.floor(floor - key.top - 8)) : null;
-  const keyHidden = keyRoom !== null && keyRoom < KEY_LINE;
-  const covers = [...main.querySelectorAll(OVERLAYS)]
-    .filter((element) => !(keyHidden && element.matches(".peta-kunci")))
-    .map(rectOf)
-    .filter((rect) => rect.right > rect.left && rect.bottom > rect.top);
-  if (!panel) return { top, insets: NO_INSETS, covers, camera: NO_INSETS, keyRoom, keyHidden };
-  const insets = side
-    ? { top: 0, right: 0, bottom: paddingBottom, left: panel.right - box.left }
-    : // Atribusi Mapbox duduk di atas lembar, jadi ikut dihitung sebagai bagian yang tertutup. Kunci prioritas
-      // mengambang selebar layar di ponsel, di bawah tombol lapisannya.
-      { top: Math.max(below(".peta-cari"), keyHidden ? 0 : below(".peta-kunci")), right: 0, bottom: box.bottom - panel.top + 44, left: 0 };
-  // Perpindahan peta di ponsel menghindari seluruh pita atas, juga celah di antara tombol lapisan dan kontrol.
-  return { top, insets, covers, camera: side ? insets : { ...insets, top: Math.max(insets.top, top) }, keyRoom, keyHidden };
-}
 
 /** Elemen bisa menerima fokus: tidak di bagian yang inert dan tidak dikeluarkan dari urutan Tab (marker yang tertutup). */
 const canFocus = (element: HTMLElement | null | undefined): element is HTMLElement =>
@@ -276,51 +228,15 @@ export function PlaceMap({
     map?.setCandidates(layerCandidates && { items: layerCandidates, attribution });
   }, [map, layerCandidates, osmCredit, osmCopyright]);
 
-  // Tinggi panel ditulis di main, karena panel, atribusi Mapbox, dan pesan di atas peta memakai ukuran yang sama.
-  useLayoutEffect(() => {
-    const main = frame.current?.closest("main");
-    if (main) main.dataset.tinggi = chosenHeight ?? "awal";
-  }, [chosenHeight]);
-
-  // Lembar penuh di ponsel (juga lembar yang dibuka di ponsel landscape) menutup pencarian, kontrol, dan peta: bagian itu
-  // dibuat inert supaya fokus tidak masuk ke sesuatu yang tidak terlihat (WCAG 2.4.11).
-  useLayoutEffect(() => {
-    const main = frame.current?.closest("main");
-    const covered = narrow && (height === "penuh" || (height === "setengah" && short));
-    for (const element of main?.querySelectorAll<HTMLElement>(".peta-cari, .peta-lapisan, .peta-kontrol, .peta-peta") ?? []) element.inert = covered;
-  }, [height, narrow, short, state, priority]);
-
-  // Ukuran diukur ulang setelah berhenti berubah (mis. selesai animasi panel), lalu perpindahan yang menunggu dijalankan.
-  useEffect(() => {
-    const main = frame.current?.closest("main");
-    if (!main) return;
-    let timer: number | undefined;
-    const update = () => {
-      const { top, insets, covers, camera, keyRoom, keyHidden } = measure(main);
-      main.style.setProperty("--peta-atas", `${top}px`);
-      if (keyRoom === null) main.style.removeProperty("--peta-kunci-maks");
-      else main.style.setProperty("--peta-kunci-maks", `${keyRoom}px`);
-      main.toggleAttribute("data-kunci-tersembunyi", keyHidden);
-      map?.setInsets(insets, covers, camera);
-      flushMove();
-    };
-    const schedule = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(update, 120);
-    };
-    const observer = new ResizeObserver(schedule);
-    for (const selector of [".peta-lembar", ".peta-cari", ".peta-kontrol", ".peta-lapisan", ".peta-kunci", ".peta-pilihan", ".peta-lokasi"]) {
-      const element = main.querySelector(selector);
-      if (element) observer.observe(element);
-    }
-    observer.observe(main);
-    update();
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-    };
-    // Kunci prioritas dan kartu Lokasi saya muncul dan hilang, jadi pengamatnya dipasang ulang.
-  }, [map, state, priority, theme, themeState, chooserOpen, locate.phase, flushMove]);
+  usePanelLayout(frame, {
+    map,
+    chosenHeight,
+    height,
+    narrow,
+    short,
+    flushMove,
+    triggers: { state, priority, theme, themeState, chooserOpen, locate: locate.phase },
+  });
 
   // Ringkasan menerima fokus setiap kali lokasi dipilih, supaya pembaca layar langsung membacanya.
   useEffect(() => {
