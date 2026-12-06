@@ -11,7 +11,11 @@ import { sessionToken } from "./sesi";
  * Jalankan `run` dengan token sesi. Tanpa sesi: ke `/masuk` dengan `kembali`. API menjawab 401: ke
  * `/masuk/sesi-berakhir` dengan `kembali` yang sama. Galat lain diserahkan ke `fail`, yang boleh melempar ulang.
  */
-export async function withAccount<T>(back: string | null, run: (token: string) => Promise<T>, fail: (error: unknown) => T | Promise<T>): Promise<T> {
+export async function withAccount<T, F = T>(
+  back: string | null,
+  run: (token: string) => Promise<T>,
+  fail: (error: unknown) => F | Promise<F>,
+): Promise<T | F> {
   const token = await sessionToken();
   if (!token) redirect(withReturn("/masuk", back));
   try {
