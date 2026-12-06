@@ -1,9 +1,10 @@
 import { ApiError, get } from "./http";
+import type { DistrictRef } from "./types";
 
 // Kecamatan: daftar, prioritas dan persebaran penyandang disabilitas, kecamatan paling aksesibel, dan batas wilayah
 // untuk lapisan peta. Tipe mengikuti docs/openapi.json di akses-bogor-api.
 
-export type District = { slug: string; name: string; city: string; places: number };
+export type District = DistrictRef & { city: string; places: number };
 
 export type PriorityLevel = "rendah" | "sedang" | "tinggi" | "sangat_tinggi";
 
@@ -67,7 +68,7 @@ export type DistrictAccessibility = {
 /** Batas kecamatan dari OpenStreetMap (ADR-0034), disederhanakan untuk peta; data ODbL. */
 export type DistrictBoundaries = {
   type: "FeatureCollection";
-  features: { type: "Feature"; properties: { slug: string; name: string }; geometry: { type: "Polygon" | "MultiPolygon"; coordinates: unknown } }[];
+  features: { type: "Feature"; properties: DistrictRef; geometry: { type: "Polygon" | "MultiPolygon"; coordinates: unknown } }[];
   attribution: string;
   /** Batas Kota Bogor dari gabungan keenam batas (ADR-0053); tidak ada di API versi lama. */
   outline?: CityOutline | null;
