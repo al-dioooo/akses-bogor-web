@@ -4,31 +4,19 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import type { MapToken } from "@/lib/api";
+import { AREA, STYLE } from "@/components/peta/map/constants";
+import { fetchToken, scheduleRenewal, withToken } from "@/components/peta/map/token";
 import { hasWebGL, motionReduced, readTheme, watchPreferences } from "@/lib/preferences";
 import { Icon } from "@/ui/icon";
 import { IconArrowLeft, IconArrowRight, IconArrowUp, IconMapPin, IconMinus, IconPlus, type Glyph } from "@/ui/icons";
 import type { Candidate } from "./location-picker";
 
-const STYLE = { terang: "mapbox://styles/mapbox/light-v11", gelap: "mapbox://styles/mapbox/dark-v11" };
 /** Tengah Kota Bogor bila belum ada titik. */
 const CENTER: [number, number] = [106.7972, -6.5971];
-// Peta tidak bisa digeser terlalu jauh dari Kota Bogor (sama dengan halaman Peta).
-const AREA: [[number, number], [number, number]] = [
-  [106.5, -6.9],
-  [107.1, -6.3],
-];
 /** Zoom saat titik datang dari pencarian atau lokasi perangkat: cukup dekat untuk menunjuk pintu masuk. */
 const CLOSE_ZOOM = 17;
 /** Jarak geser satu tekan tombol arah, dalam piksel layar. */
 const STEP_PX = 80;
-const RENEW_BEFORE_MS = 5 * 60_000;
-
-async function fetchToken(): Promise<MapToken> {
-  const response = await fetch("/peta/kunci", { cache: "no-store" });
-  if (!response.ok) throw new Error("token peta tidak tersedia");
-  return (await response.json()) as MapToken;
-}
 
 function ControlButton({ label, icon, onClick, className = "" }: { label: string; icon: Glyph; onClick: () => void; className?: string }) {
   return (
@@ -69,7 +57,7 @@ export function PickerMap({
 
   useEffect(() => {
     let cancelled = false;
-    let renewTimer: number | undefined;
+    let stopRenewal: (() => void) | undefined;
     let unwatch: (() => void) | undefined;
     (async () => {
       if (!hasWebGL()) return setState("tidak-ada");
@@ -100,12 +88,7 @@ export function PickerMap({
             "ScrollZoomBlocker.CmdMessage": tp("cmdScroll"),
             "TouchPanBlocker.Message": tp("twoFingers"),
           },
-          transformRequest: (url) => {
-            if (!/^https:\/\/([a-z0-9-]+\.)*mapbox\.com\//.test(url) || !url.includes("access_token=")) return { url };
-            const next = new URL(url);
-            next.searchParams.set("access_token", current.token);
-            return { url: next.toString() };
-          },
+          transformRequest: (url) => ({ url: withToken(url, current.token) }),
         });
         instance.addControl(new mapboxgl.AttributionControl({ compact: false }), "bottom-right");
         instance.touchZoomRotate.disableRotation();
@@ -133,23 +116,23 @@ export function PickerMap({
           night = next;
           instance.setStyle(night ? STYLE.gelap : STYLE.terang);
         });
-        const renew = async () => {
-          try {
-            current = await fetchToken();
-            mapboxgl.accessToken = current.token;
-            renewTimer = window.setTimeout(renew, Math.max(Date.parse(current.expiresAt) - Date.now() - RENEW_BEFORE_MS, 60_000));
-          } catch {
-            renewTimer = window.setTimeout(renew, 60_000);
-          }
-        };
-        renewTimer = window.setTimeout(renew, Math.max(Date.parse(current.expiresAt) - Date.now() - RENEW_BEFORE_MS, 1000));
+        // Jeda sesudah token baru paling pendek semenit di sini (halaman Peta: satu detik).
+        stopRenewal = scheduleRenewal(
+          current,
+          fetchToken,
+          (next) => {
+            current = next;
+            mapboxgl.accessToken = next.token;
+          },
+          60_000,
+        );
       } catch {
         if (!cancelled) setState("tidak-ada");
       }
     })();
     return () => {
       cancelled = true;
-      window.clearTimeout(renewTimer);
+      stopRenewal?.();
       unwatch?.();
       map.current?.remove();
       map.current = null;
