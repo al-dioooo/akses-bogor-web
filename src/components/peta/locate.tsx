@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { buttonClass } from "@/ui/button-styles";
 import { Icon } from "@/ui/icon";
 import { IconShieldCheck, IconX } from "@/ui/icons";
-import type { MapHandle } from "./map/mount";
+import type { MapHandle } from "./map/types";
 
 type Phase = "awal" | "tanya" | "mencari" | "ketemu" | "ditolak" | "gagal" | "luar" | "tidak-didukung";
 
