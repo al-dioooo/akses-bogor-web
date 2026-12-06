@@ -4,20 +4,15 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { AREA, STYLE } from "@/components/peta/map/constants";
 import type { MapToken } from "@/lib/api";
 import { hasWebGL, motionReduced, readTheme, watchPreferences } from "@/lib/preferences";
 import { Icon } from "@/ui/icon";
 import { IconArrowLeft, IconArrowRight, IconArrowUp, IconMapPin, IconMinus, IconPlus, type Glyph } from "@/ui/icons";
 import type { Candidate } from "./location-picker";
 
-const STYLE = { terang: "mapbox://styles/mapbox/light-v11", gelap: "mapbox://styles/mapbox/dark-v11" };
 /** Tengah Kota Bogor bila belum ada titik. */
 const CENTER: [number, number] = [106.7972, -6.5971];
-// Peta tidak bisa digeser terlalu jauh dari Kota Bogor (sama dengan halaman Peta).
-const AREA: [[number, number], [number, number]] = [
-  [106.5, -6.9],
-  [107.1, -6.3],
-];
 /** Zoom saat titik datang dari pencarian atau lokasi perangkat: cukup dekat untuk menunjuk pintu masuk. */
 const CLOSE_ZOOM = 17;
 /** Jarak geser satu tekan tombol arah, dalam piksel layar. */

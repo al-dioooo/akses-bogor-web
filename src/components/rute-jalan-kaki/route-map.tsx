@@ -4,15 +4,11 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import type { GeoJSONSource, Map as MapboxMap } from "mapbox-gl";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
+import { AREA, STYLE } from "@/components/peta/map/constants";
 import type { Obstacle, WalkingRoute } from "@/lib/agen-rute";
 import type { MapToken } from "@/lib/api";
 import { hasWebGL, motionReduced, readTheme, watchPreferences } from "@/lib/preferences";
 
-const STYLE = { terang: "mapbox://styles/mapbox/light-v11", gelap: "mapbox://styles/mapbox/dark-v11" };
-const AREA: [[number, number], [number, number]] = [
-  [106.5, -6.9],
-  [107.1, -6.3],
-];
 const RENEW_BEFORE_MS = 5 * 60_000;
 
 async function fetchToken(): Promise<MapToken> {
