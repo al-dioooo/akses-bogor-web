@@ -1,4 +1,4 @@
-import mapboxgl, { type GeoJSONSource, type LngLatBoundsLike } from "mapbox-gl";
+import mapboxgl, { type GeoJSONSource } from "mapbox-gl";
 import { CATEGORIES, type Category, type CityOutline, type MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import { CATEGORY_VAR } from "@/ui/category-pin";
@@ -6,19 +6,9 @@ import { CATEGORY_ICON } from "@/ui/place-icons";
 import type { MapCandidate, MapPlace } from "../places";
 import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
 import { outsideCity } from "./city";
+import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import type { MapHandle, Thematic } from "./types";
 
-/** Tampilan awal: seluruh Kota Bogor (ADR-0010). */
-const KOTA_BOGOR: LngLatBoundsLike = [
-  [106.72, -6.69],
-  [106.86, -6.5],
-];
-// Peta tidak bisa digeser terlalu jauh dari Kota Bogor.
-const AREA: LngLatBoundsLike = [
-  [106.5, -6.9],
-  [107.1, -6.3],
-];
-const STYLE = { terang: "mapbox://styles/mapbox/light-v11", gelap: "mapbox://styles/mapbox/dark-v11" };
 /** Lapisan batas kota, dari atas ke bawah. */
 const BORDER_LAYERS = ["kota-garis", "kota-halo", "kota-luar"];
 // Mulai zoom ini lingkaran kandidat memuat ikon kategorinya (ADR-0053); di bawahnya, tampilan seluruh kota, lingkarannya
@@ -477,7 +467,7 @@ export function mountMap(options: Options): MapHandle {
       map.easeTo({ center: [place.lng, place.lat], padding: focusPadding(), retainPadding: false });
     },
     showUser({ lng, lat }) {
-      const [[west, south], [east, north]] = AREA as [[number, number], [number, number]];
+      const [[west, south], [east, north]] = AREA;
       if (lng < west || lng > east || lat < south || lat > north) return false;
       if (!user) {
         const dot = document.createElement("span");
