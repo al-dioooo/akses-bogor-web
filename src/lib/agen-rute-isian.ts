@@ -1,6 +1,7 @@
 import type { AgentTurn, RouteTarget } from "./agen-rute";
 import type { LatLng } from "./laporan";
 import { profileFrom, type AccessibleProfile } from "./rute-aksesibel";
+import { isUuid } from "./uuid";
 
 // Batas isian agen bantu memetakan (ADR-0043) dan asisten rute publik (ADR-0050) yang sama dengan API, dipakai browser
 // dan route handler web. Tanpa next/server supaya bisa diimpor komponen klien.
@@ -10,8 +11,8 @@ export const MAX_QUESTION = 500;
 export const MAX_HISTORY = 6;
 export const MAX_TURN = 1000;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const isPlaceId = (value: string) => UUID.test(value);
+/** Id lokasi AksesBogor. */
+export const isPlaceId = isUuid;
 
 /** Titik dengan lintang dan bujur yang masuk akal; selebihnya diperiksa API. */
 export function pointFrom(value: unknown): LatLng | null {
