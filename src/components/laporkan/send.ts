@@ -48,6 +48,36 @@ export function uploadPhoto(blob: Blob, onProgress: (fraction: number) => void):
   });
 }
 
+/** Foto yang mungkin belum terunggah: `uploadedId` kosong berarti belum. */
+type PendingPhoto = { key: string; blob: Blob; uploadedId: string | null };
+
+export type UploadHooks = {
+  onUploadStart?: (key: string, index: number) => void;
+  onUploadProgress?: (key: string, fraction: number) => void;
+  onUploaded?: (key: string, id: string) => void;
+};
+
+/** Hasil `uploadPending`: daftar foto dengan id yang sudah didapat, dan jawaban foto yang gagal bila ada. */
+export type UploadResult<P> = { ok: true; photos: P[] } | { ok: false; photos: P[]; key: string; answer: ApiAnswer<UploadedPhoto> };
+
+/**
+ * Unggah foto yang belum terunggah satu per satu, berurutan, untuk Laporkan dan Kelola tempat. Berhenti di foto pertama
+ * yang gagal (bukan 201 dengan id); foto sebelumnya tetap membawa id-nya di `photos`. Daftar asal tidak diubah.
+ */
+export async function uploadPending<P extends PendingPhoto>(photos: readonly P[], hooks: UploadHooks = {}): Promise<UploadResult<P>> {
+  let current = [...photos];
+  for (const [index, photo] of photos.entries()) {
+    if (photo.uploadedId) continue;
+    hooks.onUploadStart?.(photo.key, index);
+    const answer = await uploadPhoto(photo.blob, (fraction) => hooks.onUploadProgress?.(photo.key, fraction));
+    if (answer.status !== 201 || !("id" in answer.body)) return { ok: false, photos: current, key: photo.key, answer };
+    const id = answer.body.id;
+    current = current.map((item) => (item.key === photo.key ? { ...item, uploadedId: id } : item));
+    hooks.onUploaded?.(photo.key, id);
+  }
+  return { ok: true, photos: current };
+}
+
 async function postReport(draft: ReportDraft, admin: boolean): Promise<ApiAnswer<SubmittedReport>> {
   try {
     const response = await fetch("/laporkan/kirim", {
@@ -65,22 +95,11 @@ const sessionProblem = (answer: ApiAnswer<unknown>): SendOutcome | null =>
   answer.status === 401 ? { ok: false, reason: "masuk" } : answer.status === 403 && answer.body.galat === "akun_belum_lengkap" ? { ok: false, reason: "lengkapi" } : null;
 
 export async function sendDraft(draft: ReportDraft, hooks: SendHooks, { admin = false }: { admin?: boolean } = {}): Promise<SendOutcome> {
-  const photos = draft.photos.map((photo) => ({ ...photo }));
-  for (const [index, photo] of photos.entries()) {
-    if (photo.uploadedId) continue;
-    hooks.onUploadStart(photo.key, index);
-    const answer = await uploadPhoto(photo.blob, (fraction) => hooks.onUploadProgress(photo.key, fraction));
-    const problem = sessionProblem(answer);
-    if (problem) return problem;
-    if (answer.status !== 201 || !("id" in answer.body)) {
-      return { ok: false, reason: "foto", key: photo.key, message: answer.body.pesan ?? "" };
-    }
-    photo.uploadedId = answer.body.id;
-    hooks.onUploaded(photo.key, answer.body.id);
-  }
+  const upload = await uploadPending(draft.photos, hooks);
+  if (!upload.ok) return sessionProblem(upload.answer) ?? { ok: false, reason: "foto", key: upload.key, message: upload.answer.body.pesan ?? "" };
 
   hooks.onSubmitting();
-  const answer = await postReport({ ...draft, photos }, admin);
+  const answer = await postReport({ ...draft, photos: upload.photos }, admin);
   const problem = sessionProblem(answer);
   if (problem) return problem;
   if (answer.status === 201 && "id" in answer.body) return { ok: true, report: answer.body as SubmittedReport };
