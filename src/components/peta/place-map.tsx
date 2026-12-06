@@ -29,7 +29,7 @@ import { useMapHandle } from "./use-map-handle";
 import { useMediaQuery } from "./use-media-query";
 import { usePanelLayout } from "./use-panel-layout";
 import { useSelection, type Chosen } from "./use-selection";
-import { useThematicLayers } from "./use-thematic-layers";
+import { useThematicLayers, useThematicMap } from "./use-thematic-layers";
 
 const NARROW = "(width < 48rem)";
 
@@ -146,21 +146,8 @@ export function PlaceMap({
     queueMove,
   });
 
-  useEffect(() => {
-    if (!map) return;
-    const [colors, hatched] = JSON.parse(thematicKey) as [Record<string, string | null> | null, string[]];
-    map.setThematic(colors && boundaries ? { name: theme, boundaries, colors, hatched } : null);
-  }, [map, theme, thematicKey, boundaries]);
-
   const ready = state === "siap";
-  // Batas Kota Bogor selalu tampil setelah peta siap (ADR-0053). Bila batasnya gagal dimuat, peta tetap tanpa garis itu.
-  useEffect(() => {
-    if (ready) loadBoundaries().catch(() => {});
-  }, [ready, loadBoundaries]);
-
-  useEffect(() => {
-    map?.setBorder(boundaries?.outline ?? null);
-  }, [map, boundaries]);
+  useThematicMap(map, ready, { theme, thematicKey, boundaries, loadBoundaries });
 
   // Daftar mengikuti bagian peta yang terlihat. Sebelum peta siap, tanpa peta, atau saat panel menutup seluruh peta (lembar
   // penuh), daftar berisi semua lokasi.

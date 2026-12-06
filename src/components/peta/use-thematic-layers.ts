@@ -1,7 +1,8 @@
 import { useTranslations } from "next-intl";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority } from "@/lib/api";
 import { LEVEL_COLOR } from "@/components/prioritas/levels";
+import type { MapHandle } from "./map/types";
 import { RAMP, classOf, classWidth, countsFor, type DisabilityFilter } from "./tematik/disabilitas";
 import { scoreClass } from "./tematik/aksesibel";
 import type { ThemeChoice } from "./thematic-chooser";
@@ -9,7 +10,7 @@ import type { ThemeChoice } from "./thematic-chooser";
 /**
  * Peta tematik (ADR-0053): satu lapisan sekaligus, dengan batas kecamatan dan data lapisannya yang dimuat saat lapisan
  * dipilih, kelas warna setiap kecamatan, dan pilihan yang tersedia. `priority` null berarti API belum membuka data
- * disabilitas.
+ * disabilitas. Lapisan digambar di peta oleh useThematicMap.
  */
 export function useThematicLayers(priority: DistrictPriority | null) {
   const t = useTranslations("Peta");
@@ -130,4 +131,30 @@ export function useThematicLayers(priority: DistrictPriority | null) {
     setDisabilityChoice,
     accessibility,
   };
+}
+
+/**
+ * Lapisan tematik dan batas kota di peta: batas kecamatan dimuat setelah peta siap, lalu keduanya digambar setiap kali
+ * peta, lapisan, atau datanya berganti. Terpisah dari useThematicLayers karena efeknya berjalan setelah efek panel dan
+ * pilihan lokasi, sedangkan keadaan lapisan sudah dibutuhkan usePanelLayout.
+ */
+export function useThematicMap(
+  map: MapHandle | null,
+  ready: boolean,
+  { theme, thematicKey, boundaries, loadBoundaries }: Pick<ReturnType<typeof useThematicLayers>, "theme" | "thematicKey" | "boundaries" | "loadBoundaries">,
+) {
+  useEffect(() => {
+    if (!map) return;
+    const [colors, hatched] = JSON.parse(thematicKey) as [Record<string, string | null> | null, string[]];
+    map.setThematic(colors && boundaries ? { name: theme, boundaries, colors, hatched } : null);
+  }, [map, theme, thematicKey, boundaries]);
+
+  // Batas Kota Bogor selalu tampil setelah peta siap (ADR-0053). Bila batasnya gagal dimuat, peta tetap tanpa garis itu.
+  useEffect(() => {
+    if (ready) loadBoundaries().catch(() => {});
+  }, [ready, loadBoundaries]);
+
+  useEffect(() => {
+    map?.setBorder(boundaries?.outline ?? null);
+  }, [map, boundaries]);
 }
