@@ -17,14 +17,8 @@ import { MarkerPortals } from "./marker-portals";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
-import { PriorityKey } from "./priority-key";
-import { PriorityLegend } from "./priority-legend";
-import { ThematicChooser } from "./thematic-chooser";
-import { DisabilityKey } from "./tematik/disability-key";
-import { DisabilityTable } from "./tematik/disability-table";
-import { AccessibilityKey } from "./tematik/accessibility-key";
-import { AccessibilityList } from "./tematik/accessibility-list";
 import type { MapCandidate, MapPlace } from "./places";
+import { ThematicPanel, ThematicTables } from "./thematic-panel";
 import { useMapHandle } from "./use-map-handle";
 import { useMediaQuery } from "./use-media-query";
 import { usePanelLayout } from "./use-panel-layout";
@@ -77,27 +71,7 @@ export function PlaceMap({
   const narrow = useMediaQuery(NARROW, true);
   const short = useMediaQuery(SHORT, false);
   const height: SheetHeight = chosenHeight ?? (narrow ? "kecil" : "setengah");
-  const {
-    theme,
-    themeState,
-    themeTouched,
-    setThemeTouched,
-    chooseTheme,
-    themeOptions,
-    themeName,
-    themeShown,
-    thematicKey,
-    chooserOpen,
-    setChooserOpen,
-    boundaries,
-    loadBoundaries,
-    disability,
-    disabilityFilter,
-    disabilityMax,
-    disabilityWidth,
-    setDisabilityChoice,
-    accessibility,
-  } = useThematicLayers(priority);
+  const themes = useThematicLayers(priority);
   const locateButton = useRef<HTMLButtonElement>(null);
   // Lapisan kandidat menyala selama ada kandidat; tombolnya di legenda.
   const [candidatesOn, setCandidatesOn] = useState(true);
@@ -131,7 +105,7 @@ export function PlaceMap({
     narrow,
     short,
     flushMove,
-    triggers: { state, priority, theme, themeState, chooserOpen, locate: locate.phase },
+    triggers: { state, priority, theme: themes.theme, themeState: themes.themeState, chooserOpen: themes.chooserOpen, locate: locate.phase },
   });
 
   const { place, candidate, selected, summaryHeading, closeSummary, showOnMap } = useSelection({
@@ -147,7 +121,7 @@ export function PlaceMap({
   });
 
   const ready = state === "siap";
-  useThematicMap(map, ready, { theme, thematicKey, boundaries, loadBoundaries });
+  useThematicMap(map, ready, themes);
 
   const { shown, shownCandidates, title, count } = listStatus(ready, inView, places, layerCandidates);
   // Tanpa lokasi sama sekali, kepala panel (yang selalu terlihat) membawa pesannya: belum ada data, atau filter terlalu
@@ -170,73 +144,7 @@ export function PlaceMap({
 
   return (
     <>
-      {themeOptions.length > 1 && (
-        <div className="peta-lapisan">
-          <ThematicChooser
-            options={themeOptions}
-            value={theme}
-            onChange={(value) => {
-              setThemeTouched(true);
-              void chooseTheme(value);
-            }}
-            open={chooserOpen}
-            onOpen={setChooserOpen}
-          />
-          <p role="status" className="sr-only">
-            {themeState === "memuat"
-              ? t("tematik.loading", { name: themeName })
-              : theme !== "tidak"
-                ? // Galat diumumkan lewat role="alert" di kuncinya.
-                  themeState === "siap"
-                  ? t("tematik.on", { name: themeName })
-                  : ""
-                : themeTouched
-                  ? t("tematik.off")
-                  : ""}
-          </p>
-          {themeShown === "disabilitas" && themeState === "tanpa-data" && (
-            <p role="alert" className="peta-kunci panel-raised rounded-2xl p-4 text-sm">
-              {t("disabilitas.failed")}
-            </p>
-          )}
-          {themeShown === "disabilitas" && disability && disabilityFilter && themeState !== "tanpa-data" && (
-            <DisabilityKey
-              data={disability}
-              filter={disabilityFilter}
-              onFilter={(next) => setDisabilityChoice(next)}
-              width={disabilityWidth}
-              max={disabilityMax}
-              boundariesFailed={themeState === "galat"}
-              attribution={boundaries?.attribution ?? null}
-              compact={narrow}
-              onShowTable={() => showTable("tabel-disabilitas")}
-            />
-          )}
-          {themeShown === "aksesibel" && themeState === "tanpa-data" && (
-            <p role="alert" className="peta-kunci panel-raised rounded-2xl p-4 text-sm">
-              {t("aksesibel.failed")}
-            </p>
-          )}
-          {themeShown === "aksesibel" && accessibility && themeState !== "tanpa-data" && (
-            <AccessibilityKey
-              data={accessibility}
-              boundariesFailed={themeState === "galat"}
-              attribution={boundaries?.attribution ?? null}
-              compact={narrow}
-              onShowTable={() => showTable("daftar-aksesibel")}
-            />
-          )}
-          {themeShown === "prioritas" && priority && (
-            <PriorityKey
-              priority={priority}
-              failed={themeState === "galat"}
-              attribution={boundaries?.attribution ?? null}
-              compact={narrow}
-              onShowTable={() => showTable("tabel-prioritas")}
-            />
-          )}
-        </div>
-      )}
+      <ThematicPanel themes={themes} priority={priority} compact={narrow} onShowTable={showTable} />
       <a
         href="#judul-daftar-peta"
         onClick={skipToList}
@@ -337,7 +245,7 @@ export function PlaceMap({
             </Link>
             <MapLegend
               candidates={candidates.length > 0 ? { on: candidatesOn, onToggle: () => setCandidatesOn(!candidatesOn) } : undefined}
-              border={ready && !!boundaries?.outline}
+              border={ready && !!themes.boundaries?.outline}
             />
             <CategoryLegend />
             {places.length > 0 &&
@@ -347,13 +255,7 @@ export function PlaceMap({
                 <p className="rounded-2xl bg-bg-sunken p-4 text-text-secondary">{t("list.none")}</p>
               ))}
             {shownCandidates && <CandidateList candidates={shownCandidates} onShow={ready ? showOnMap : undefined} />}
-            {themeShown === "prioritas" && priority && <PriorityLegend priority={priority} attribution={boundaries?.attribution ?? null} />}
-            {themeShown === "disabilitas" && disability && disabilityFilter && themeState !== "tanpa-data" && (
-              <DisabilityTable data={disability} filter={disabilityFilter} width={disabilityWidth} max={disabilityMax} attribution={boundaries?.attribution ?? null} />
-            )}
-            {themeShown === "aksesibel" && accessibility && themeState !== "tanpa-data" && (
-              <AccessibilityList data={accessibility} attribution={boundaries?.attribution ?? null} />
-            )}
+            <ThematicTables themes={themes} priority={priority} />
           </div>
         )}
       </PlaceSheet>
