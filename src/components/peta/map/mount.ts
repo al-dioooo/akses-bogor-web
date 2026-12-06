@@ -1,12 +1,12 @@
 import mapboxgl, { type GeoJSONSource } from "mapbox-gl";
-import { CATEGORIES, type Category, type CityOutline, type MapToken } from "@/lib/api";
+import { CATEGORIES, type CityOutline, type MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import { CATEGORY_VAR } from "@/ui/category-pin";
-import { CATEGORY_ICON } from "@/ui/place-icons";
 import type { MapCandidate, MapPlace } from "../places";
 import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
 import { outsideCity } from "./city";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
+import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
 import type { MapHandle, Thematic } from "./types";
 
 /** Lapisan batas kota, dari atas ke bawah. */
@@ -15,9 +15,6 @@ const BORDER_LAYERS = ["kota-garis", "kota-halo", "kota-luar"];
 // kecil tanpa ikon supaya ratusan titik tidak saling menutup. Mulai CANDIDATE_FULL_ZOOM lingkaran dan ikonnya penuh.
 const CANDIDATE_ICON_ZOOM = 12;
 const CANDIDATE_FULL_ZOOM = 14;
-// Ikon kategori di dalam lingkaran kandidat: 14 px, digambar dua kali lebih rapat untuk layar tajam.
-const CANDIDATE_ICON_PX = 14;
-const CANDIDATE_ICON_RATIO = 2;
 // Token baru diminta lima menit sebelum kedaluwarsa; bila gagal, dicoba lagi tiap menit.
 const RENEW_BEFORE_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
@@ -58,39 +55,6 @@ function withToken(url: string, token: string) {
   const next = new URL(url);
   next.searchParams.set("access_token", token);
   return next.toString();
-}
-
-/** Arsiran diagonal untuk kecamatan tanpa kelas warna, digambar dua kali lebih rapat untuk layar tajam. */
-function hatchPattern(color: string): ImageData {
-  const size = 16;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext("2d")!;
-  context.strokeStyle = color;
-  context.lineWidth = 2.5;
-  context.beginPath();
-  // Tiga garis supaya polanya menyambung di tepi ubin.
-  for (const offset of [-size, 0, size]) {
-    context.moveTo(offset, size);
-    context.lineTo(offset + size, 0);
-  }
-  context.stroke();
-  return context.getImageData(0, 0, size, size);
-}
-
-/** Ikon kategori (path Tabler 24 × 24, garis 1.75 seperti komponen Icon) sebagai gambar untuk lapisan simbol GL. */
-function categoryIcon(category: Category, color: string): ImageData {
-  const size = CANDIDATE_ICON_PX * CANDIDATE_ICON_RATIO;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext("2d")!;
-  context.scale(size / 24, size / 24);
-  context.strokeStyle = color;
-  context.lineWidth = 1.75;
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  for (const d of CATEGORY_ICON[category]) context.stroke(new Path2D(d));
-  return context.getImageData(0, 0, size, size);
 }
 
 /** Peta Mapbox GL JS untuk halaman Peta (ADR-0016): marker HTML berupa tombol, tanpa rotasi dan kemiringan. */
