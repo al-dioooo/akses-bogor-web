@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { sendClarificationAnswer } from "@/app/akun/actions";
-import { PHOTO_TAGS, type PhotoTag } from "@/lib/api";
+import { PhotoTagOptions } from "@/components/laporkan/photo-tag-options";
+import type { PhotoTag } from "@/lib/api";
 import { ACCEPT_ATTRIBUTE, PhotoError, shrinkPhoto } from "@/lib/foto";
 import { buttonClass } from "@/ui/button-styles";
 import { fieldClass } from "@/ui/field-styles";
@@ -146,12 +147,7 @@ export function ClarificationAnswer({ reportId, remaining }: { reportId: string;
                     onChange={(event) => setPhotos((current) => current.map((item) => (item.key === photo.key ? { ...item, tag: event.target.value as PhotoTag } : item)))}
                     className={fieldClass(error?.message === t("tagMissing") && !photo.tag, "font-normal")}
                   >
-                    <option value="">{t("tagEmpty")}</option>
-                    {PHOTO_TAGS.map((tag) => (
-                      <option key={tag} value={tag}>
-                        {tags(tag)}
-                      </option>
-                    ))}
+                    <PhotoTagOptions empty={t("tagEmpty")} label={(tag) => tags(tag)} />
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 font-semibold">
