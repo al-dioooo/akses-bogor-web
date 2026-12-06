@@ -1,5 +1,6 @@
 import mapboxgl from "mapbox-gl";
-import type { MapPlace } from "../places";
+import type { MapCandidate, MapPlace } from "../places";
+import { isVisible, visibleRect, type Insets, type Rect } from "./area";
 
 type Options = {
   markerLabel: (place: MapPlace) => string;
@@ -62,4 +63,29 @@ export function placeMarkers(map: mapboxgl.Map, options: Options) {
       }
     },
   };
+}
+
+/**
+ * Marker di luar bagian peta yang terlihat (di luar layar, di balik panel, atau di bawah pencarian dan kontrol) keluar
+ * dari urutan Tab dan disembunyikan dari pembaca layar, supaya fokus tidak pernah tertutup (WCAG 2.4.11). Mengembalikan
+ * id lokasi dan kandidat di bagian yang terlihat untuk daftar di panel, atau null bila panel menutup seluruh peta.
+ */
+export function updateView(map: mapboxgl.Map, markers: ReturnType<typeof placeMarkers>, candidates: readonly MapCandidate[], insets: Insets, covers: Rect[]) {
+  const container = map.getContainer();
+  const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
+  const ids: string[] = [];
+  for (const place of markers.places()) {
+    const inside = isVisible(map.project([place.lng, place.lat]), rect, covers);
+    const button = markers.buttons.get(place.id)!;
+    button.tabIndex = inside ? 0 : -1;
+    if (inside) {
+      button.removeAttribute("aria-hidden");
+      ids.push(place.id);
+    } else {
+      button.setAttribute("aria-hidden", "true");
+    }
+  }
+  // Kandidat di bagian yang terlihat ikut daftar "Belum ada data" di panel.
+  for (const candidate of candidates) if (isVisible(map.project([candidate.lng, candidate.lat]), rect, covers)) ids.push(candidate.id);
+  return rect ? ids : null;
 }

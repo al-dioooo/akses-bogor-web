@@ -2,14 +2,14 @@ import mapboxgl from "mapbox-gl";
 import type { MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import type { MapPlace } from "../places";
-import { NO_INSETS, isVisible, visibleRect, type Insets, type Rect } from "./area";
+import { NO_INSETS, visibleRect, type Insets, type Rect } from "./area";
 import { focusPadding, needsReveal, padding } from "./camera";
 import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { borderLayer } from "./layers/border";
 import { candidateLayer } from "./layers/candidates";
 import { thematicLayer } from "./layers/thematic";
-import { placeMarkers } from "./markers";
+import { placeMarkers, updateView } from "./markers";
 import { scheduleRenewal, withToken } from "./token";
 import type { MapHandle } from "./types";
 
@@ -117,28 +117,8 @@ export function mountMap(options: Options): MapHandle {
   markers.set(options.places);
   let user: mapboxgl.Marker | undefined;
 
-  // Marker di luar bagian peta yang terlihat (di luar layar, di balik panel, atau di bawah pencarian dan kontrol) keluar
-  // dari urutan Tab dan disembunyikan dari pembaca layar, supaya fokus tidak pernah tertutup (WCAG 2.4.11); daftar ikut
-  // bagian yang terlihat.
-  const updateView = () => {
-    const container = map.getContainer();
-    const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
-    const ids: string[] = [];
-    for (const place of markers.places()) {
-      const inside = isVisible(map.project([place.lng, place.lat]), rect, covers);
-      const button = markers.buttons.get(place.id)!;
-      button.tabIndex = inside ? 0 : -1;
-      if (inside) {
-        button.removeAttribute("aria-hidden");
-        ids.push(place.id);
-      } else {
-        button.setAttribute("aria-hidden", "true");
-      }
-    }
-    // Kandidat di bagian yang terlihat ikut daftar "Belum ada data" di panel.
-    for (const candidate of candidates.items()) if (isVisible(map.project([candidate.lng, candidate.lat]), rect, covers)) ids.push(candidate.id);
-    options.onView(rect ? ids : null);
-  };
+  // Daftar di panel ikut bagian peta yang terlihat, dan marker di luarnya keluar dari urutan Tab.
+  const view = () => options.onView(updateView(map, markers, candidates.items(), insets, covers));
   /** Lebar dan tinggi kanvas peta saat ini. */
   const size = () => {
     const container = map.getContainer();
@@ -146,11 +126,11 @@ export function mountMap(options: Options): MapHandle {
   };
   map.on("load", () => {
     ready = true;
-    updateView();
+    view();
     options.onReady();
   });
-  map.on("moveend", updateView);
-  map.on("resize", () => ready && updateView());
+  map.on("moveend", view);
+  map.on("resize", () => ready && view());
   // Galat sebelum gaya peta termuat (mis. token ditolak) berarti peta gagal; galat satu tile sesudahnya diabaikan.
   map.on("error", () => {
     if (!ready && !map.isStyleLoaded()) options.onFail();
@@ -199,14 +179,14 @@ export function mountMap(options: Options): MapHandle {
     },
     setPlaces(next) {
       markers.set(next);
-      if (ready) updateView();
+      if (ready) view();
     },
     setInsets(next, nextCovers = [], nextCamera = next) {
       camera = nextCamera;
       if (JSON.stringify([next, nextCovers]) === JSON.stringify([insets, covers])) return;
       insets = next;
       covers = nextCovers;
-      if (ready) updateView();
+      if (ready) view();
     },
     setSelected(id) {
       markers.select(id);
@@ -214,7 +194,7 @@ export function mountMap(options: Options): MapHandle {
     },
     setCandidates(value) {
       candidates.set(value);
-      if (ready) updateView();
+      if (ready) view();
     },
     setNight(value) {
       if (value === night) return;
