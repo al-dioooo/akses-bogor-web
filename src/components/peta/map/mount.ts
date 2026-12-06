@@ -9,6 +9,7 @@ import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { borderLayer } from "./layers/border";
 import { candidateLayer } from "./layers/candidates";
 import { thematicLayer } from "./layers/thematic";
+import { placeMarkers } from "./markers";
 import { scheduleRenewal, withToken } from "./token";
 import type { MapHandle } from "./types";
 
@@ -44,7 +45,6 @@ type Options = {
 
 /** Peta Mapbox GL JS untuk halaman Peta (ADR-0016): marker HTML berupa tombol, tanpa rotasi dan kemiringan. */
 export function mountMap(options: Options): MapHandle {
-  let places = options.places;
   let insets = options.insets ?? NO_INSETS;
   let camera = options.camera ?? insets;
   let covers: Rect[] = [];
@@ -113,45 +113,9 @@ export function mountMap(options: Options): MapHandle {
     map.getCanvas().style.cursor = candidates.at(event.point) ? "pointer" : "";
   });
 
-  const markers = new Map<string, HTMLButtonElement>();
-  const pins = new Map<string, mapboxgl.Marker>();
+  const markers = placeMarkers(map, options);
+  markers.set(options.places);
   let user: mapboxgl.Marker | undefined;
-  let byId = new Map<string, MapPlace>();
-  const placeMarkers = (next: MapPlace[]) => {
-    places = next;
-    byId = new Map(places.map((place) => [place.id, place]));
-    for (const [id, pin] of pins) {
-      if (byId.has(id)) continue;
-      pin.remove();
-      pins.delete(id);
-      markers.delete(id);
-    }
-    for (const place of places) {
-      const pin = pins.get(place.id);
-      if (pin) {
-        pin.setLngLat([place.lng, place.lat]);
-        markers.get(place.id)!.setAttribute("aria-label", options.markerLabel(place));
-        continue;
-      }
-      const button = document.createElement("button");
-      button.type = "button";
-      // role ditulis eksplisit karena Mapbox memberi role="img" pada marker yang belum punya role.
-      button.setAttribute("role", "button");
-      button.setAttribute("aria-label", options.markerLabel(place));
-      button.setAttribute("aria-expanded", "false");
-      button.className = "grid size-11 cursor-pointer place-items-center rounded-full";
-      button.addEventListener("click", () => options.onSelect(place.id));
-      pins.set(place.id, new mapboxgl.Marker({ element: button }).setLngLat([place.lng, place.lat]).addTo(map));
-      markers.set(place.id, button);
-    }
-    // Urutan Tab di antara marker mengikuti urutan lokasi (utara ke selatan), juga setelah marker baru ditambahkan.
-    const order = places.map((place) => markers.get(place.id)!);
-    const layer = map.getCanvasContainer();
-    const current = [...layer.children].filter((element) => order.includes(element as HTMLButtonElement));
-    if (order.some((element, index) => current[index] !== element)) for (const element of order) layer.appendChild(element);
-    options.onMarkers(new Map(markers));
-  };
-  placeMarkers(places);
 
   // Marker di luar bagian peta yang terlihat (di luar layar, di balik panel, atau di bawah pencarian dan kontrol) keluar
   // dari urutan Tab dan disembunyikan dari pembaca layar, supaya fokus tidak pernah tertutup (WCAG 2.4.11); daftar ikut
@@ -160,9 +124,9 @@ export function mountMap(options: Options): MapHandle {
     const container = map.getContainer();
     const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
     const ids: string[] = [];
-    for (const place of places) {
+    for (const place of markers.places()) {
       const inside = isVisible(map.project([place.lng, place.lat]), rect, covers);
-      const button = markers.get(place.id)!;
+      const button = markers.buttons.get(place.id)!;
       button.tabIndex = inside ? 0 : -1;
       if (inside) {
         button.removeAttribute("aria-hidden");
@@ -203,17 +167,17 @@ export function mountMap(options: Options): MapHandle {
   );
 
   return {
-    markers,
+    markers: markers.buttons,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
     reset: () => map.fitBounds(KOTA_BOGOR, { padding: padding(...size(), camera, insets) }),
     show(id) {
-      const place = byId.get(id) ?? candidates.get(id);
+      const place = markers.get(id) ?? candidates.get(id);
       // Padding tidak disimpan sebagai padding peta, supaya perpindahan berikutnya tidak ikut bergeser.
       if (place) map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(...size(), camera, insets), retainPadding: false });
     },
     reveal(id) {
-      const place = byId.get(id) ?? candidates.get(id);
+      const place = markers.get(id) ?? candidates.get(id);
       if (!place) return;
       // Titik yang sudah terlihat, tidak terlalu dekat ke tepi, tidak digeser.
       if (!needsReveal(map.project([place.lng, place.lat]), visibleRect(...size(), insets))) return;
@@ -234,7 +198,7 @@ export function mountMap(options: Options): MapHandle {
       return true;
     },
     setPlaces(next) {
-      placeMarkers(next);
+      markers.set(next);
       if (ready) updateView();
     },
     setInsets(next, nextCovers = [], nextCamera = next) {
@@ -245,10 +209,7 @@ export function mountMap(options: Options): MapHandle {
       if (ready) updateView();
     },
     setSelected(id) {
-      for (const [placeId, button] of markers) {
-        button.setAttribute("aria-expanded", String(placeId === id));
-        button.style.zIndex = placeId === id ? "1" : "";
-      }
+      markers.select(id);
       candidates.select(id);
     },
     setCandidates(value) {
