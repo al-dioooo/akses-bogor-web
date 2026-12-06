@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
-import type { CandidateSource, DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority } from "@/lib/api";
+import type { CandidateSource, DistrictPriority } from "@/lib/api";
 import { buttonClass } from "@/ui/button-styles";
 import { Icon } from "@/ui/icon";
 import { IconCurrentLocation, IconFocusCentered, IconList, IconMap2, IconMinus, IconPlus, type Glyph } from "@/ui/icons";
@@ -19,19 +19,17 @@ import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
 import { PriorityKey } from "./priority-key";
 import { PriorityLegend } from "./priority-legend";
-import { ThematicChooser, type ThemeChoice } from "./thematic-chooser";
-import { LEVEL_COLOR } from "@/components/prioritas/levels";
-import { RAMP, classOf, classWidth, countsFor, type DisabilityFilter } from "./tematik/disabilitas";
+import { ThematicChooser } from "./thematic-chooser";
 import { DisabilityKey } from "./tematik/disability-key";
 import { DisabilityTable } from "./tematik/disability-table";
 import { AccessibilityKey } from "./tematik/accessibility-key";
 import { AccessibilityList } from "./tematik/accessibility-list";
-import { scoreClass } from "./tematik/aksesibel";
 import type { MapCandidate, MapPlace } from "./places";
 import { useMapHandle } from "./use-map-handle";
 import { useMediaQuery } from "./use-media-query";
 import { usePanelLayout } from "./use-panel-layout";
 import { useSelection, type Chosen } from "./use-selection";
+import { useThematicLayers, useThematicMap } from "./use-thematic-layers";
 
 const NARROW = "(width < 48rem)";
 
@@ -79,24 +77,27 @@ export function PlaceMap({
   const narrow = useMediaQuery(NARROW, true);
   const short = useMediaQuery(SHORT, false);
   const height: SheetHeight = chosenHeight ?? (narrow ? "kecil" : "setengah");
-  // Peta tematik (ADR-0053): satu lapisan sekaligus. "galat" berarti batas kecamatan gagal dimuat (tabel tetap ada),
-  // "tanpa-data" berarti data lapisan itu sendiri gagal dimuat.
-  const [theme, setTheme] = useState<ThemeChoice>("tidak");
-  const [themeState, setThemeState] = useState<"memuat" | "siap" | "galat" | "tanpa-data">("siap");
-  const [disability, setDisability] = useState<DisabilityCounts | null>(null);
-  const disabilityRequest = useRef<Promise<DisabilityCounts> | null>(null);
-  // Kecamatan paling aksesibel memuat salinan pihak ketiga, jadi diambil ulang setiap kali lapisannya dipilih.
-  const [accessibility, setAccessibility] = useState<DistrictAccessibility | null>(null);
-  // Jenis dan tahun lapisan Persebaran disabilitas; tanpa tahun berarti tahun terbaru.
-  const [disabilityChoice, setDisabilityChoice] = useState<{ category: DisabilityFilter["category"]; year: number | null }>({ category: "semua", year: null });
-  const [chooserOpen, setChooserOpen] = useState(false);
-  // Pesan "disembunyikan" hanya setelah pengguna sendiri memilih Tidak ada.
-  const [themeTouched, setThemeTouched] = useState(false);
-  // Pilihan terakhir yang menunggu datanya, supaya jawaban lama tidak menimpa pilihan yang lebih baru.
-  const themeRequest = useRef(0);
-  const [boundaries, setBoundaries] = useState<DistrictBoundaries | null>(null);
-  // Batas kecamatan dimuat sekali untuk batas kota dan lapisan prioritas; permintaan yang gagal boleh diulang.
-  const boundariesRequest = useRef<Promise<DistrictBoundaries> | null>(null);
+  const {
+    theme,
+    themeState,
+    themeTouched,
+    setThemeTouched,
+    chooseTheme,
+    themeOptions,
+    themeName,
+    themeShown,
+    thematicKey,
+    chooserOpen,
+    setChooserOpen,
+    boundaries,
+    loadBoundaries,
+    disability,
+    disabilityFilter,
+    disabilityMax,
+    disabilityWidth,
+    setDisabilityChoice,
+    accessibility,
+  } = useThematicLayers(priority);
   const locateButton = useRef<HTMLButtonElement>(null);
   // Lapisan kandidat menyala selama ada kandidat; tombolnya di legenda.
   const [candidatesOn, setCandidatesOn] = useState(true);
@@ -145,90 +146,8 @@ export function PlaceMap({
     queueMove,
   });
 
-  // Persebaran disabilitas: jumlah untuk jenis dan tahun yang dipilih, dengan kelas warnanya.
-  const disabilityFilter: DisabilityFilter | null = disability && { category: disabilityChoice.category, year: disabilityChoice.year ?? disability.years.at(-1)! };
-  const disabilityCounts = disability && disabilityFilter ? countsFor(disability, disabilityFilter) : [];
-  const disabilityMax = Math.max(0, ...disabilityCounts.map((d) => d.count));
-  const disabilityWidth = classWidth(disabilityMax);
-
-  // Lapisan tematik mengikuti peta: digambar ulang bila peta dibuat ulang (mis. setelah Coba lagi).
-  const thematicColors =
-    themeState !== "siap"
-      ? null
-      : theme === "prioritas" && priority
-        ? Object.fromEntries(priority.districts.map((d) => [d.slug, LEVEL_COLOR[d.level]]))
-        : theme === "disabilitas" && disability
-          ? Object.fromEntries(disabilityCounts.map((d) => [d.slug, RAMP[classOf(d.count, disabilityWidth)]!]))
-          : theme === "aksesibel" && accessibility
-            ? Object.fromEntries(accessibility.districts.map((d) => [d.slug, d.score === null ? null : RAMP[scoreClass(d.score)]!]))
-            : null;
-  // Kecamatan yang datanya belum cukup diarsir, tanpa warna.
-  const hatched = theme === "aksesibel" && accessibility ? accessibility.districts.filter((d) => d.score === null).map((d) => d.slug) : [];
-  const thematicKey = JSON.stringify([thematicColors, hatched]);
-  useEffect(() => {
-    if (!map) return;
-    const [colors, hatched] = JSON.parse(thematicKey) as [Record<string, string | null> | null, string[]];
-    map.setThematic(colors && boundaries ? { name: theme, boundaries, colors, hatched } : null);
-  }, [map, theme, thematicKey, boundaries]);
-
   const ready = state === "siap";
-  const loadBoundaries = useCallback(() => {
-    boundariesRequest.current ??= (async () => {
-      const response = await fetch("/peta/batas-kecamatan");
-      if (!response.ok) throw new Error("batas kecamatan tidak tersedia");
-      const value = (await response.json()) as DistrictBoundaries;
-      setBoundaries(value);
-      return value;
-    })().catch((error: unknown) => {
-      boundariesRequest.current = null;
-      throw error;
-    });
-    return boundariesRequest.current;
-  }, []);
-
-  // Batas Kota Bogor selalu tampil setelah peta siap (ADR-0053). Bila batasnya gagal dimuat, peta tetap tanpa garis itu.
-  useEffect(() => {
-    if (ready) loadBoundaries().catch(() => {});
-  }, [ready, loadBoundaries]);
-
-  useEffect(() => {
-    map?.setBorder(boundaries?.outline ?? null);
-  }, [map, boundaries]);
-
-  const loadDisability = useCallback(() => {
-    disabilityRequest.current ??= (async () => {
-      const response = await fetch("/peta/data-disabilitas");
-      if (!response.ok) throw new Error("data disabilitas tidak tersedia");
-      const value = (await response.json()) as DisabilityCounts;
-      setDisability(value);
-      return value;
-    })().catch((error: unknown) => {
-      disabilityRequest.current = null;
-      throw error;
-    });
-    return disabilityRequest.current;
-  }, []);
-
-  const loadAccessibility = useCallback(async () => {
-    const response = await fetch("/peta/kecamatan-aksesibel", { cache: "no-store" });
-    if (!response.ok) throw new Error("data kecamatan paling aksesibel tidak tersedia");
-    setAccessibility((await response.json()) as DistrictAccessibility);
-  }, []);
-
-  /** Memilih lapisan tematik, lalu memuat batas kecamatan dan data lapisannya bila belum ada. */
-  async function chooseTheme(value: ThemeChoice) {
-    const request = ++themeRequest.current;
-    setTheme(value);
-    if (value === "tidak") return setThemeState("siap");
-    setThemeState("memuat");
-    const ok = (promise: Promise<unknown>) => promise.then(
-      () => true,
-      () => false,
-    );
-    const data = value === "disabilitas" ? ok(loadDisability()) : value === "aksesibel" ? ok(loadAccessibility()) : true;
-    const [bounds, loaded] = await Promise.all([ok(loadBoundaries()), data]);
-    if (request === themeRequest.current) setThemeState(!loaded ? "tanpa-data" : bounds ? "siap" : "galat");
-  }
+  useThematicMap(map, ready, { theme, thematicKey, boundaries, loadBoundaries });
 
   // Daftar mengikuti bagian peta yang terlihat. Sebelum peta siap, tanpa peta, atau saat panel menutup seluruh peta (lembar
   // penuh), daftar berisi semua lokasi.
@@ -239,12 +158,6 @@ export function PlaceMap({
   // sempit.
   const empty = tj(filtered ? "results.emptyTitle" : "results.noDataTitle");
   const status = places.length === 0 ? empty : followsView ? t("list.count", { shown: shown.length, total: places.length }) : t("count", { total: places.length });
-  // Pilihan yang ada: Prioritas pemetaan hanya selama API membuka data disabilitas.
-  // Kecamatan paling aksesibel tidak memakai data disabilitas, jadi selalu ada.
-  const themeOptions: ThemeChoice[] = priority ? ["tidak", "prioritas", "disabilitas", "aksesibel"] : ["tidak", "aksesibel"];
-  const themeName = theme === "tidak" ? "" : t(`tematik.pilihan.${theme}.label`);
-  // Kunci dan tabel tampil setelah datanya dimuat, juga bila batas kecamatan gagal (lapisan tanpa warna, tabel tetap ada).
-  const themeShown = themeState !== "memuat" ? theme : "tidak";
 
   /** Membuka panel daftar di tabel atau daftar lapisan tematik, lalu memindahkan fokus ke sana. */
   function showTable(id: string) {
