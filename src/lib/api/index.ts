@@ -1,5 +1,4 @@
-import { ApiError, filterQuery, get, list, type PlaceFilters } from "./http";
-import type { Category, Status } from "./types";
+import { ApiError, get } from "./http";
 
 // Pintu masuk `@/lib/api` dan `./api`. Ekspor ulang dari modul di folder ini ditulis per nama, tanpa `export *`, supaya
 // pembantu internal http.ts (`get`, `list`, `filterQuery`) tidak ikut terbuka.
@@ -9,31 +8,10 @@ export { ApiError, apiHeaders, apiPost, apiUrl, visitorHeaders, visitorIp } from
 export type { PlaceFilters, PostBody } from "./http";
 export { byAdmin, getPlace, getPlaces, getStats, placeExists } from "./places";
 export type { PlaceDetail, PlaceList, PlaceListItem, Stats } from "./places";
+export { getCandidates, getMapPlaces, getMapToken } from "./map";
+export type { CandidateFeature, CandidateMap, CandidateSource, MapFeature, MapToken, PlaceMap } from "./map";
 
 export type District = { slug: string; name: string; city: string; places: number };
-
-/** Satu titik di peta: GeoJSON Feature dari `GET /places/map`, koordinat `[lng, lat]`. */
-export type MapFeature = {
-  type: "Feature";
-  id: string;
-  geometry: { type: "Point"; coordinates: [number, number] };
-  properties: { name: string; category: Category; status: Status };
-};
-
-export type PlaceMap = { type: "FeatureCollection"; features: MapFeature[] };
-
-/**
- * Kandidat "Belum ada data" dari OpenStreetMap (ADR-0049): tempat yang belum punya lokasi AksesBogor. Bukan lokasi
- * terverifikasi dan tidak punya status; `wheelchair` adalah nilai mentah tag OSM. Id-nya tipe dan id OSM, mis. `node/1`.
- */
-export type CandidateFeature = {
-  type: "Feature";
-  id: string;
-  geometry: { type: "Point"; coordinates: [number, number] };
-  properties: { osmType: "node" | "way" | "relation"; osmId: number; name: string | null; category: Category; district: { slug: string; name: string }; wheelchair: string | null };
-};
-export type CandidateSource = { title: string; license: string; attribution: string; url: string; retrievedAt: string | null };
-export type CandidateMap = { type: "FeatureCollection"; features: CandidateFeature[]; source: CandidateSource };
 
 /**
  * Petunjuk aksesibilitas langsung dari penyedia peta (ADR-0052): bukan data AksesBogor, belum diperiksa tim, tidak
@@ -136,27 +114,7 @@ export type DistrictBoundaries = {
 /** Garis luar Kota Bogor: satu cincin luar per bagian, tanpa lubang. */
 export type CityOutline = { type: "MultiPolygon"; coordinates: [number, number][][][] };
 
-/** Token Mapbox sementara dari API (ADR-0016). */
-export type MapToken = { token: string; expiresAt: string };
-
 export const getDistricts = () => get<District[]>("/districts");
-
-/** Semua titik yang cocok dengan filter, paling banyak 2000 (FR-05). */
-export const getMapPlaces = (filters: Omit<PlaceFilters, "limit" | "offset"> = {}) =>
-  get<PlaceMap>("/places/map", filterQuery(filters));
-
-/**
- * Kandidat yang cocok dengan filter nama, kategori, dan kecamatan, atau `null` bila API belum punya route ini atau
- * tidak terhubung. Peta tetap tampil tanpa lapisannya.
- */
-export async function getCandidates(filters: Pick<PlaceFilters, "q" | "category" | "district"> = {}): Promise<CandidateMap | null> {
-  try {
-    return await get<CandidateMap>("/places/candidates", { q: filters.q, category: list(filters.category), district: list(filters.district) });
-  } catch (error) {
-    if (error instanceof ApiError) return null;
-    throw error;
-  }
-}
 
 /**
  * Petunjuk penyedia untuk lokasi AksesBogor atau kandidat OSM, tidak pernah di-cache. API yang belum punya route ini,
@@ -175,9 +133,6 @@ export async function getProviderHints(target: { lokasi: string } | { osm: { typ
     throw error;
   }
 }
-
-/** Token peta untuk browser. API menjawab 503 `peta_belum_diatur` bila Mapbox belum diatur di server. */
-export const getMapToken = () => get<MapToken>("/map/token");
 
 /**
  * Prioritas kecamatan dari data penyandang disabilitas terdaftar (ADR-0043), atau `null` selama API belum membukanya
