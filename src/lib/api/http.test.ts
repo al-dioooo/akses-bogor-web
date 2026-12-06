@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { placeExists, visitorHeaders, visitorIp } from "./api";
+import { visitorHeaders, visitorIp } from "./http";
+import { placeExists } from ".";
 
 describe("visitorIp", () => {
   it("uses the address Cloudflare writes, not the forwarded-for value the client sent", () => {
