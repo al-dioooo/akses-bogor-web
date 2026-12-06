@@ -1,5 +1,6 @@
 import type { AgentTurn, RouteTarget } from "./agen-rute";
 import type { LatLng } from "./laporan";
+import { profileFrom, type AccessibleProfile } from "./rute-aksesibel";
 
 // Batas isian agen bantu memetakan (ADR-0043) dan asisten rute publik (ADR-0050) yang sama dengan API, dipakai browser
 // dan route handler web. Tanpa next/server supaya bisa diimpor komponen klien.
@@ -72,4 +73,18 @@ export function assistantAskFrom(body: unknown): { question: string; history: Ag
 export function placeTargetFrom(body: unknown): { placeId: string } | null {
   const target = routeTargetFrom(body);
   return target && "placeId" in target ? target : null;
+}
+
+/** Isian rute dari browser: titik awal, tujuan, dan `profil` opsional (ADR-0055), atau null bila bentuknya salah. */
+export function routeRequestFrom(body: unknown): { from: LatLng; target: RouteTarget; profil: AccessibleProfile | undefined } | null {
+  const from = pointFrom((body as { from?: unknown } | null)?.from);
+  const target = routeTargetFrom(body);
+  const profil = profileFrom(body);
+  return from && target && profil !== null ? { from, target, profil } : null;
+}
+
+/** Garis rute untuk meminta hambatan di dekatnya: string 2 sampai 60.000 karakter, atau null. */
+export function polylineFrom(body: unknown): { polyline: string } | null {
+  const polyline = (body as { polyline?: unknown } | null)?.polyline;
+  return typeof polyline === "string" && polyline.length >= 2 && polyline.length <= 60_000 ? { polyline } : null;
 }
