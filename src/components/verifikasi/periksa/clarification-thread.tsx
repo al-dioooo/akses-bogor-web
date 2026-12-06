@@ -1,5 +1,5 @@
 import { useFormatter, useTranslations } from "next-intl";
-import type { Clarification } from "@/lib/verifikasi";
+import type { Clarification } from "@/lib/api";
 
 /** Pertanyaan verifikator dan jawaban pelapor, berurutan (ADR-0036). */
 export function ClarificationThread({ items }: { items: Clarification[] }) {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { verifiedLabel } from "@/lib/verified-label";
-import type { AgenCard } from "@/lib/agen";
+import type { AgentCard } from "@/lib/agen-rute";
 import type { CardTarget } from "@/lib/agen-rute";
 import type { LatLng } from "@/lib/laporan";
 import { PriorityTable } from "@/components/prioritas/priority-table";
@@ -15,7 +15,7 @@ import { IconExternalLink, IconHelpCircle, IconPencil } from "@/ui/icons";
 import { CATEGORY_ICON } from "@/ui/place-icons";
 import { StatusBadge } from "@/ui/status-badge";
 
-type PlaceCard = Extract<AgenCard, { type: "tempat" }>;
+type PlaceCard = Extract<AgentCard, { type: "tempat" }>;
 
 /**
  * Rute dan hambatan untuk kartu rute Agen AI: route handler yang juga melayani pengunjung tanpa akun (ADR-0050). Isi
@@ -115,7 +115,7 @@ function CandidateNote({ target, name }: { target: Extract<CardTarget, { kind: "
 const sameTarget = (a: CardTarget, b: CardTarget) => JSON.stringify(a) === JSON.stringify(b);
 
 type Props = {
-  cards: AgenCard[];
+  cards: AgentCard[];
   /** Titik awal saat pertanyaan dikirim: kartu rute langsung memuat rutenya. Tanpa itu, kartu meminta titik awal. */
   from?: LatLng;
   startCopy: StartPointCopy;

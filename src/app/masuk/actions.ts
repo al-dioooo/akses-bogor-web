@@ -3,12 +3,13 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { FormState } from "@/components/akun/form-state";
-import { completeAccount, requestCode, signInWithGoogle, verifyCode, type SignedIn } from "@/lib/akun";
+import { withAccount } from "@/lib/aksi";
+import { completeAccount, DISPLAY_NAME_MAX, requestCode, signInWithGoogle, verifyCode, type SignedIn } from "@/lib/akun";
 import { ApiError } from "@/lib/api";
 import { AFTER_SIGN_IN, safeReturnPath, withReturn } from "@/lib/kembali";
 import { normalizeCode } from "@/lib/kode";
 import { PRIVACY_POLICY_VERSION } from "@/lib/kebijakan";
-import { RESEND_SECONDS, clearPendingSignIn, pendingSignIn, savePendingSignIn, saveSession, sessionToken } from "@/lib/sesi";
+import { RESEND_SECONDS, clearPendingSignIn, pendingSignIn, savePendingSignIn, saveSession } from "@/lib/sesi";
 
 // Server Action untuk Masuk dan Kode Masuk (FR-10). Pesan galat dari API sudah berbahasa Indonesia untuk pengguna,
 // jadi diteruskan apa adanya; galat jaringan dan validasi di sini memakai messages/id.json.
@@ -98,8 +99,6 @@ export async function signInGoogle(credential: string, kembaliValue: string | nu
   return finishSignIn(signedIn, kembali);
 }
 
-const DISPLAY_NAME_MAX = 60;
-
 /** Lengkapi Akun: nama tampilan dan persetujuan Kebijakan Privasi versi yang ditampilkan (FR-11, FR-12). */
 export async function completeProfile(_state: FormState, form: FormData): Promise<FormState> {
   const t = await getTranslations("Lengkapi.galat");
@@ -110,14 +109,14 @@ export async function completeProfile(_state: FormState, form: FormData): Promis
   if (displayName.length > DISPLAY_NAME_MAX) return { error: { field: "displayName", message: t("namaPanjang") }, values };
   if (form.get("acceptPrivacyPolicy") !== "ya") return { error: { field: "consent", message: t("belumSetuju") }, values };
 
-  const token = await sessionToken();
-  if (!token) redirect(withReturn("/masuk", kembali));
-  try {
-    await completeAccount(token, { displayName, privacyPolicyVersion: String(form.get("privacyPolicyVersion") ?? PRIVACY_POLICY_VERSION) });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) redirect(withReturn("/masuk/sesi-berakhir", kembali));
-    return { error: { message: await apiMessage(error) }, values };
-  }
+  const failed = await withAccount(
+    kembali,
+    async (token) => {
+      await completeAccount(token, { displayName, privacyPolicyVersion: String(form.get("privacyPolicyVersion") ?? PRIVACY_POLICY_VERSION) });
+    },
+    async (error): Promise<FormState> => ({ error: { message: await apiMessage(error) }, values }),
+  );
+  if (failed) return failed;
   redirect(kembali ?? AFTER_SIGN_IN);
 }
 

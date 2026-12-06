@@ -1,5 +1,5 @@
 import { ApiError, filterQuery, get, list, type PlaceFilters } from "./http";
-import type { Category, Status } from "./types";
+import type { Category, DistrictRef, Status } from "./types";
 
 // Titik peta, kandidat "Belum ada data" dari OpenStreetMap, dan token Mapbox untuk browser. Tipe mengikuti
 // docs/openapi.json di akses-bogor-api.
@@ -22,7 +22,7 @@ export type CandidateFeature = {
   type: "Feature";
   id: string;
   geometry: { type: "Point"; coordinates: [number, number] };
-  properties: { osmType: "node" | "way" | "relation"; osmId: number; name: string | null; category: Category; district: { slug: string; name: string }; wheelchair: string | null };
+  properties: { osmType: "node" | "way" | "relation"; osmId: number; name: string | null; category: Category; district: DistrictRef; wheelchair: string | null };
 };
 export type CandidateSource = { title: string; license: string; attribution: string; url: string; retrievedAt: string | null };
 export type CandidateMap = { type: "FeatureCollection"; features: CandidateFeature[]; source: CandidateSource };

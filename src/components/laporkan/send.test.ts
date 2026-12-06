@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDraft, type ReportDraft } from "@/lib/isian-laporan";
-import { sendDraft, type SendHooks } from "./send";
+import { sendDraft, uploadPending, type SendHooks } from "./send";
 
 /** XMLHttpRequest tiruan: setiap unggahan menjawab dari antrean `uploads`. */
 let uploads: { status: number; body: unknown }[];
@@ -102,5 +102,32 @@ describe("sendDraft", () => {
     expect(await sendDraft(noPhotos, hooks())).toEqual({ ok: false, reason: "usang", message: "Data lokasi ini sudah berubah sejak draf dibuat." });
     report = { status: 429, body: { galat: "laporan_terlalu_sering", pesan: "Coba lagi besok." } };
     expect(await sendDraft(noPhotos, hooks())).toEqual({ ok: false, reason: "galat", message: "Coba lagi besok." });
+  });
+});
+
+describe("uploadPending", () => {
+  const photos = () => draft().photos.map(({ key, blob, uploadedId }) => ({ key, blob, uploadedId }));
+
+  it("uploads in order, returns new photo objects with their ids and leaves the input as it was", async () => {
+    uploads.push({ status: 201, body: { id: "id-a" } }, { status: 201, body: { id: "id-b" } });
+    const input = photos();
+    const started: number[] = [];
+    const result = await uploadPending(input, { onUploadStart: (_key, index) => started.push(index) });
+    expect(result).toEqual({ ok: true, photos: [expect.objectContaining({ key: "a", uploadedId: "id-a" }), expect.objectContaining({ key: "b", uploadedId: "id-b" })] });
+    expect(started).toEqual([0, 1]);
+    expect(input.map((photo) => photo.uploadedId)).toEqual([null, null]);
+  });
+
+  it("stops at the first answer that is not 201 with an id and returns that answer", async () => {
+    uploads.push({ status: 201, body: { id: "id-a" } }, { status: 200, body: { pesan: "Aneh." } });
+    const result = await uploadPending(photos());
+    expect(result).toMatchObject({ ok: false, key: "b", answer: { status: 200, body: { pesan: "Aneh." } } });
+    expect(result.photos.map((photo) => photo.uploadedId)).toEqual(["id-a", null]);
+  });
+
+  it("works without hooks and skips photos that already have an id", async () => {
+    const done = photos().map((photo) => ({ ...photo, uploadedId: `id-${photo.key}` }));
+    expect(await uploadPending(done)).toEqual({ ok: true, photos: done });
+    expect(uploaded).toEqual([]);
   });
 });

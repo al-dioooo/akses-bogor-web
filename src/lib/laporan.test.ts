@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { checkLocation, sendReport, uploadPhoto } from "./laporan";
-import { apiFailure, fromOtherSite, readJson } from "./laporan-proxy";
+import { apiFailure, fromOtherSite, readJson } from "./proxy";
 
 const calls: { url: string; init: RequestInit }[] = [];
 const respond = (response: Response) =>

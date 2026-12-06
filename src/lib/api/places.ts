@@ -1,5 +1,5 @@
 import { ApiError, apiUrl, filterQuery, get, visitorHeaders, type PlaceFilters } from "./http";
-import type { Answer, Category, Facility, FacilitySummary, Photo, Reason, Status, VerificationSource } from "./types";
+import type { Answer, Category, DistrictRef, Facility, FacilitySummary, Photo, Reason, Status, VerificationSource } from "./types";
 
 // Lokasi AksesBogor: daftar, detail, statistik, dan cek tayang untuk src/proxy.ts. Tipe mengikuti docs/openapi.json di
 // akses-bogor-api.
@@ -8,7 +8,7 @@ export type PlaceListItem = {
   id: string;
   name: string;
   category: Category;
-  district: { slug: string; name: string };
+  district: DistrictRef;
   status: Status;
   summary: FacilitySummary;
   location: { lat: number; lng: number };

@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { moderateReportPhoto } from "@/app/(dasbor)/verifikasi/actions";
+import { PhotoTagOptions } from "@/components/laporkan/photo-tag-options";
 import type { PhotoTag } from "@/lib/api";
-import { PHOTO_TAGS } from "@/lib/isian-laporan";
 import type { ModerationPatch, ReviewPhoto } from "@/lib/verifikasi";
 import { buttonClass } from "@/ui/button-styles";
 import { fieldClass } from "@/ui/field-styles";
@@ -43,11 +43,7 @@ export function PhotoModeration({ reportId, photo, number, onSaved, children }: 
       <label className="flex flex-col gap-1.5 font-semibold">
         {t("tag", { number })}
         <select value={photo.tag} disabled={pending} onChange={(event) => save({ tag: event.target.value as PhotoTag })} className={fieldClass(false, "font-normal")}>
-          {PHOTO_TAGS.map((tag) => (
-            <option key={tag} value={tag}>
-              {tags(tag)}
-            </option>
-          ))}
+          <PhotoTagOptions label={(tag) => tags(tag)} />
         </select>
       </label>
       <div className="flex flex-col gap-1.5">

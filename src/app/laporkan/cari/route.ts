@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { searchPlaces } from "@/lib/laporan";
-import { apiFailure, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, invalidInput, readJson, reply } from "@/lib/proxy";
 
 /** Pencarian tempat untuk pemilih lokasi (ADR-0032). Tanpa akun; kata kunci tidak dicatat di URL. */
 export async function POST(request: NextRequest) {

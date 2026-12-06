@@ -1,4 +1,5 @@
-import { ApiError, getPlace, type FacilitySummary, type PlaceListItem } from "@/lib/api";
+import { getPlace, type FacilitySummary, type PlaceListItem } from "@/lib/api";
+import { mapFailure } from "@/lib/proxy";
 
 /**
  * Isi tambahan kartu lokasi di Peta: kecamatan, ringkasan "X dari Y fasilitas" (ADR-0018), dan asal datanya untuk
@@ -25,7 +26,6 @@ export async function GET(_request: Request, { params }: RouteContext<"/peta/lok
     };
     return Response.json(detail, { headers: { "cache-control": "public, max-age=60" } });
   } catch (error) {
-    const galat = error instanceof ApiError ? error.galat : "galat_api";
-    return Response.json({ galat }, { status: 503, headers: NO_STORE });
+    return mapFailure(error);
   }
 }

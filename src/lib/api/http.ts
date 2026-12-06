@@ -84,49 +84,84 @@ export function visitorHeaders(requestHeaders: Pick<Headers, "get">): Record<str
 /** Badan POST ke API: JSON, atau byte mentah dengan jenis isinya (foto). */
 export type PostBody = { json: unknown } | { bytes: ArrayBuffer; contentType: string };
 
-/** POST ke API dari server web. Galat menjadi `ApiError` dengan `{ galat, pesan }` dari API, atau `api_tidak_terhubung`. */
-export async function apiPost<T>(path: string, body: PostBody, token?: string): Promise<T> {
+/** Cara satu jenis pemanggil membentuk `ApiError`: pesan galat jaringan, pesan cadangan, dan `retry-after`. */
+type ErrorStyle = { offline: string; fallback: (response: Response) => string; retryAfter: boolean };
+
+/** Server action dan route handler: pesan yang bisa ditampilkan ke pengguna, dengan `retry-after` pada 429. */
+const ACTION_ERRORS: ErrorStyle = {
+  offline: "Server AksesBogor tidak bisa dihubungi. Coba lagi sebentar lagi.",
+  fallback: () => "Terjadi kesalahan. Coba lagi.",
+  retryAfter: true,
+};
+
+/** Data halaman (`get`): pesan singkat dan `statusText`, tanpa `retry-after`. */
+const PAGE_ERRORS: ErrorStyle = { offline: "API tidak bisa dihubungi.", fallback: (response) => response.statusText, retryAfter: false };
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  query?: Record<string, string | number | undefined>;
+  token?: string;
+  /** Dengan badan, `content-type` ikut dikirim. */
+  body?: PostBody;
+  cache?: RequestCache;
+  errors?: ErrorStyle;
+};
+
+/**
+ * Satu-satunya jalan fetch → `ApiError` untuk `call`, `apiPost`, dan `get`. Galat jaringan, termasuk `API_URL` yang
+ * kosong, menjadi `api_tidak_terhubung` dengan status 0; jawaban selain 2xx menjadi `{ galat, pesan }` dari API atau
+ * cadangan gaya galatnya. Mengembalikan jawaban 2xx; pemanggil yang membaca badannya.
+ */
+async function request(path: string, { method, query, token, body, cache, errors = ACTION_ERRORS }: RequestOptions = {}): Promise<Response> {
   const headers = await apiHeaders();
   if (token) headers.authorization = `Bearer ${token}`;
-  headers["content-type"] = "json" in body ? "application/json" : body.contentType;
+  if (body) headers["content-type"] = "json" in body ? "application/json" : body.contentType;
+  const init: RequestInit = { headers };
+  if (method) {
+    init.method = method;
+    init.body = body ? ("json" in body ? JSON.stringify(body.json) : body.bytes) : undefined;
+  }
+  if (cache) init.cache = cache;
   let response: Response;
   try {
-    response = await fetch(apiUrl(path), {
-      method: "POST",
-      headers,
-      body: "json" in body ? JSON.stringify(body.json) : body.bytes,
-      cache: "no-store",
-    });
+    // apiUrl di dalam try: API_URL yang kosong dilaporkan sama seperti API yang tidak terhubung.
+    response = await fetch(apiUrl(path, query), init);
   } catch {
-    throw new ApiError(0, "api_tidak_terhubung", "Server AksesBogor tidak bisa dihubungi. Coba lagi sebentar lagi.");
+    throw new ApiError(0, "api_tidak_terhubung", errors.offline);
   }
   if (!response.ok) {
     const error = (await response.json().catch(() => null)) as { galat?: string; pesan?: string } | null;
-    const retryAfter = Number(response.headers.get("retry-after"));
+    const retryAfter = errors.retryAfter ? Number(response.headers.get("retry-after")) : NaN;
     throw new ApiError(
       response.status,
       error?.galat ?? "galat_api",
-      error?.pesan ?? "Terjadi kesalahan. Coba lagi.",
+      error?.pesan ?? errors.fallback(response),
       Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     );
   }
+  return response;
+}
+
+/** POST ke API dari server web. Galat menjadi `ApiError` dengan `{ galat, pesan }` dari API, atau `api_tidak_terhubung`. */
+export async function apiPost<T>(path: string, body: PostBody, token?: string): Promise<T> {
+  const response = await request(path, { method: "POST", token, body, cache: "no-store" });
   return (await response.json()) as T;
+}
+
+/**
+ * Panggilan API dari server web dengan token sesi, untuk server action dan halaman akun, verifikasi, dan kelola
+ * tempat. Galat menjadi `ApiError`; jawaban 204 menjadi `undefined`.
+ */
+export async function call<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, { token, body }: { token?: string; body?: unknown } = {}): Promise<T> {
+  const response = await request(path, { method, token, body: body === undefined ? undefined : { json: body }, cache: "no-store" });
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 /** GET ke API dari server web, saat request. Hanya untuk modul di folder ini; index.ts tidak mengekspor ulang. */
 export async function get<T>(path: string, query?: Record<string, string | number | undefined>): Promise<T> {
   // Data lokasi selalu diambil saat request, tidak saat build, jadi build tidak butuh API.
   await connection();
-  let response: Response;
-  try {
-    response = await fetch(apiUrl(path, query), { headers: await apiHeaders() });
-  } catch {
-    throw new ApiError(0, "api_tidak_terhubung", "API tidak bisa dihubungi.");
-  }
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { galat?: string; pesan?: string } | null;
-    throw new ApiError(response.status, body?.galat ?? "galat_api", body?.pesan ?? response.statusText);
-  }
+  const response = await request(path, { query, errors: PAGE_ERRORS });
   return (await response.json()) as T;
 }
 

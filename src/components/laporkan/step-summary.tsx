@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { FACILITIES } from "@/lib/api";
 import { FieldError } from "@/components/akun/form-parts";
-import { firstIncompleteStep, type ReportDraft, type Step } from "@/lib/isian-laporan";
+import { firstIncompleteStep, REASON_LIMITS, type ReportDraft, type Step } from "@/lib/isian-laporan";
 import { withoutEvidence } from "@/lib/kelola-tempat";
 import { fieldClass } from "@/ui/field-styles";
 import { buttonClass } from "@/ui/button-styles";
@@ -172,7 +172,7 @@ export function StepSummary({ draft, signedIn, goTo, onDelete, admin = false, up
                 id="alasan-terbit"
                 value={draft.publishReason ?? ""}
                 rows={3}
-                maxLength={500}
+                maxLength={REASON_LIMITS.max}
                 onChange={(event) => update({ publishReason: event.target.value })}
                 aria-required="true"
                 aria-invalid={directError || undefined}

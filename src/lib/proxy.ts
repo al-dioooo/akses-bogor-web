@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { ApiError } from "./api";
 import { configuredSiteUrl } from "./situs";
 
-// Bantuan untuk route handler /laporkan/*: browser hanya berbicara dengan server web, yang meneruskan ke API
-// (ADR-0029). Jawaban tidak disimpan cache dan galat API diteruskan dalam bentuk `{ galat, pesan }`.
+// Bantuan untuk route handler web (Laporkan, Agen AI, tanya-rute, Peta): browser hanya berbicara dengan server web,
+// yang meneruskan ke API (ADR-0029). Jawaban tidak disimpan cache dan galat API diteruskan dalam bentuk `{ galat, pesan }`.
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -80,6 +80,9 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
   }
 }
 
+/** 403 untuk permintaan dari situs lain (lihat `fromOtherSite`). */
+export const otherSite = () => failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
+
 export const invalidInput = () => failure(400, "input_tidak_valid", "Data yang dikirim tidak sesuai. Periksa lagi isiannya.");
 
 /** Galat dari API diteruskan dengan status dan `retry-after`-nya; API yang tidak terhubung menjadi 502. */
@@ -87,4 +90,23 @@ export function apiFailure(error: unknown) {
   if (!(error instanceof ApiError)) throw error;
   const headers: Record<string, string> = error.retryAfterSeconds ? { "retry-after": String(error.retryAfterSeconds) } : {};
   return reply(error.status > 0 ? error.status : 502, { galat: error.galat, pesan: error.message }, headers);
+}
+
+/**
+ * Galat route Peta yang meneruskan data publik: `{ galat }` dengan status 503, atau status asli API bila ada di
+ * `passThrough` (misalnya 429). Galat selain `ApiError` dianggap `galat_api`.
+ */
+export function mapFailure(error: unknown, cacheControl = "no-store", passThrough: number[] = []) {
+  const galat = error instanceof ApiError ? error.galat : "galat_api";
+  const status = error instanceof ApiError && passThrough.includes(error.status) ? error.status : 503;
+  return Response.json({ galat }, { status, headers: { "cache-control": cacheControl } });
+}
+
+/** Data dari API untuk route Peta; galat menjadi `mapFailure`. `errorCacheControl` bawaannya sama dengan jawaban berhasil. */
+export async function mapJson(load: () => Promise<unknown>, cacheControl = "no-store", errorCacheControl = cacheControl) {
+  try {
+    return Response.json(await load(), { headers: { "cache-control": cacheControl } });
+  } catch (error) {
+    return mapFailure(error, errorCacheControl);
+  }
 }

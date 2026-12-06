@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "tokens": "node scripts/tokens.mjs",
+    "openapi": "node scripts/openapi.mjs",
     "test:a11y": "playwright test"
   },
   "dependencies": {

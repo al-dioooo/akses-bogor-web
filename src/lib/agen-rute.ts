@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { cache } from "react";
-import { apiHeaders, apiPost, apiUrl, type Category, type DistrictPriority, type Status } from "./api";
+import { apiHeaders, apiPost, apiUrl, type Category, type DistrictPriority, type DistrictRef, type Status } from "./api";
 import type { LatLng } from "./laporan";
 
 // Agen bantu memetakan (ADR-0042, ADR-0043): agen yang membantu kontributor menemukan fasilitas publik yang belum punya
@@ -44,13 +44,11 @@ export type OsmType = "node" | "way" | "relation";
 /** Tujuan sebuah kartu: lokasi AksesBogor, atau fasilitas OpenStreetMap yang belum punya data AksesBogor. */
 export type CardTarget = { kind: "aksesbogor"; placeId: string } | { kind: "osm"; osmType: OsmType; osmId: number };
 
-export type District = { slug: string; name: string };
-
 export type { DistrictPriority, PriorityLevel } from "./api";
 
 export type AgentCard =
-  | { type: "tempat"; target: { kind: "aksesbogor"; placeId: string }; name: string; category: Category; district: District; status: Status; lastVerifiedAt: string; verifiedBy?: "tim" | "admin" }
-  | { type: "tempat"; target: { kind: "osm"; osmType: OsmType; osmId: number }; name: string | null; category: Category; district: District; location: LatLng; osmUrl: string; attribution: string }
+  | { type: "tempat"; target: { kind: "aksesbogor"; placeId: string }; name: string; category: Category; district: DistrictRef; status: Status; lastVerifiedAt: string; verifiedBy?: "tim" | "admin" }
+  | { type: "tempat"; target: { kind: "osm"; osmType: OsmType; osmId: number }; name: string | null; category: Category; district: DistrictRef; location: LatLng; osmUrl: string; attribution: string }
   | { type: "rute"; target: CardTarget; name: string | null }
   | ({ type: "prioritas" } & DistrictPriority);
 
@@ -60,17 +58,19 @@ export type AgentSource =
   | { type: "lokasi"; placeId: string; name: string; lastVerifiedAt: string; verifiedBy?: "tim" | "admin" }
   | { type: "pengetahuan"; citation: string; title: string; url: string; license: string; attribution: string | null };
 
+/** Jawaban Agen AI dari `POST /route-assistant/ask` (ADR-0054). */
 export type AgentAnswer = { answer: string; sources: AgentSource[]; model: string | null; cards: AgentCard[] };
 
 /** Tujuan rute jalan kaki dalam bentuk badan API. */
 export type RouteTarget = { placeId: string } | { osm: { type: OsmType; id: number } };
 
-export const walkingRoute = (token: string, input: { from: LatLng } & RouteTarget) => apiPost<WalkingRoute>("/route/walking", { json: input }, token);
+/** Rute jalan kaki untuk kontributor dan pengunjung; token sesi diteruskan bila ada. */
+export const walkingRoute = (token: string | null, input: { from: LatLng } & RouteTarget) =>
+  apiPost<WalkingRoute>("/route/walking", { json: input }, token ?? undefined);
 
-export const routeObstacles = (token: string, input: { polyline: string }) => apiPost<RouteObstacles>("/route/obstacles", { json: input }, token);
-
-export const askAgent = (token: string, input: { question: string; history: AgentTurn[]; placeId?: string }) =>
-  apiPost<AgentAnswer>("/agent/ask", { json: input }, token);
+/** Hambatan OpenStreetMap di dekat garis rute; token sesi diteruskan bila ada. */
+export const routeObstacles = (token: string | null, input: { polyline: string }) =>
+  apiPost<RouteObstacles>("/route/obstacles", { json: input }, token ?? undefined);
 
 /**
  * Apakah agen dibuka di API. Tanpa token, API menjawab 503 `agen_rute_belum_aktif` selama `ROUTE_AGENT_ENABLED`

@@ -1,9 +1,10 @@
 "use server";
 
 import { getTranslations } from "next-intl/server";
-import { ApiError } from "@/lib/api";
+import { actionFailure } from "@/lib/aksi";
+import type { RejectionReason } from "@/lib/api";
 import { sessionToken } from "@/lib/sesi";
-import { clarifyReport, moderatePhoto, publishReport, rejectReport, type ModerationPatch, type PublishInput, type RejectionReason, type ReviewPhoto } from "@/lib/verifikasi";
+import { clarifyReport, moderatePhoto, publishReport, rejectReport, type ModerationPatch, type PublishInput, type ReviewPhoto } from "@/lib/verifikasi";
 
 // Keputusan verifikator (FR-32, ADR-0036), dipanggil dari halaman pemeriksaan. Sesi, peran, laporan sendiri, dan
 // keputusan ganda diperiksa API; galatnya diteruskan dengan pesan dari API.
@@ -20,8 +21,7 @@ async function decide(run: (token: string) => Promise<Omit<Extract<DecisionResul
     // Halaman tidak dimuat ulang di sini, supaya hasil keputusan tetap tampil; antrean dimuat ulang saat dibuka lagi.
     return { ok: true, ...(await run(token)) };
   } catch (error) {
-    if (error instanceof ApiError && error.status > 0) return { ok: false, code: error.galat, message: error.message };
-    return { ok: false, code: "api_tidak_terhubung", message: t("server") };
+    return actionFailure(error, t("server"));
   }
 }
 
@@ -56,7 +56,6 @@ export async function moderateReportPhoto(reportId: string, photoId: string, pat
   try {
     return { ok: true, photo: await moderatePhoto(token, reportId, photoId, patch) };
   } catch (error) {
-    if (error instanceof ApiError && error.status > 0) return { ok: false, code: error.galat, message: error.message };
-    return { ok: false, code: "api_tidak_terhubung", message: t("server") };
+    return actionFailure(error, t("server"));
   }
 }

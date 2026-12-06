@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { StartPointCopy } from "@/components/rute-jalan-kaki/start-point";
-import type { AgenAnswer } from "@/lib/agen";
+import type { AgentAnswer } from "@/lib/agen-rute";
 import { historyOf, loadConversation, messageId, saveConversation, type AgentMessage, type Message } from "@/lib/percakapan";
 import { buttonClass } from "@/ui/button-styles";
 import { Icon } from "@/ui/icon";
@@ -128,7 +128,7 @@ export function AgenChat({ questionsPerDay, contributor, signedIn, place: initia
         body: JSON.stringify({ question, history: historyOf(messages), ...(place ? { placeId: place.id } : {}), ...(from ? { from } : {}) }),
         signal: controller.signal,
       });
-      const body = (await response.json().catch(() => ({}))) as Partial<AgenAnswer> & { galat?: string; pesan?: string };
+      const body = (await response.json().catch(() => ({}))) as Partial<AgentAnswer> & { galat?: string; pesan?: string };
       if (request.current !== controller) return;
       if (!response.ok || typeof body.answer !== "string") {
         const code = body.galat ?? "";
