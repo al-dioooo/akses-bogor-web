@@ -14,7 +14,7 @@ export type MapState = "awal" | "memuat" | "siap" | "tanpa-webgl" | "galat";
  * Lokasi saya ikut di sini karena memakai peta yang sama, dan efeknya terpasang sebelum peta dibuat.
  *
  * `onSelect` dipanggil saat marker atau kandidat di peta dipilih, `onFallback` saat peta tidak bisa tampil (tanpa WebGL
- * atau gagal dimuat). Keduanya harus stabil, karena peta dibuat ulang setiap kali keduanya berganti.
+ * atau gagal dimuat). Keduanya disimpan di ref, jadi fungsi baru di setiap render tidak membuat ulang peta.
  */
 export function useMapHandle(container: RefObject<HTMLDivElement | null>, { onSelect, onFallback }: { onSelect: (id: string) => void; onFallback: () => void }) {
   const t = useTranslations("Peta");
@@ -32,6 +32,13 @@ export function useMapHandle(container: RefObject<HTMLDivElement | null>, { onSe
   const [attempt, setAttempt] = useState(0);
   const [inView, setInView] = useState<Set<string> | null>(null);
   const locate = useLocate(map);
+  // Callback terbaru dipakai peta yang sudah ada, tanpa membuat peta baru saat identitasnya berganti.
+  const onSelectRef = useRef(onSelect);
+  const onFallbackRef = useRef(onFallback);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+    onFallbackRef.current = onFallback;
+  });
 
   const flushMove = useCallback(() => {
     const move = pendingMove.current;
@@ -56,7 +63,7 @@ export function useMapHandle(container: RefObject<HTMLDivElement | null>, { onSe
     (async () => {
       // Tanpa peta, daftar dibuka supaya langsung terlihat.
       if (!hasWebGL()) {
-        onFallback();
+        onFallbackRef.current();
         return setState("tanpa-webgl");
       }
       setState("memuat");
@@ -90,11 +97,11 @@ export function useMapHandle(container: RefObject<HTMLDivElement | null>, { onSe
           onReady: () => setState("siap"),
           onFail: () => {
             setState("galat");
-            onFallback();
+            onFallbackRef.current();
           },
           onView: (ids) => setInView(ids && new Set(ids)),
           onSelect: (id) => {
-            onSelect(id);
+            onSelectRef.current(id);
             queueMove(id, "reveal");
           },
           onMarkers: setMarkers,
@@ -104,7 +111,7 @@ export function useMapHandle(container: RefObject<HTMLDivElement | null>, { onSe
       } catch {
         if (!cancelled) {
           setState("galat");
-          onFallback();
+          onFallbackRef.current();
         }
       }
     })();
@@ -116,7 +123,7 @@ export function useMapHandle(container: RefObject<HTMLDivElement | null>, { onSe
       mapRef.current = null;
       setMap(null);
     };
-  }, [container, attempt, t, tk, ts, queueMove, onSelect, onFallback]);
+  }, [container, attempt, t, tk, ts, queueMove]);
 
   return { map, markers, state, inView, locate, queueMove, flushMove, retry: () => setAttempt(attempt + 1) };
 }

@@ -13,8 +13,6 @@ import { placeMarkers, updateView } from "./markers";
 import { scheduleRenewal, withToken } from "./token";
 import type { MapHandle } from "./types";
 
-export type { MapHandle, Thematic } from "./types";
-
 type Options = {
   container: HTMLElement;
   token: MapToken;
