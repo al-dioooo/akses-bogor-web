@@ -1,6 +1,6 @@
-import { CATEGORIES, FACILITIES, type Answer, type Category, type Facility, type PhotoTag, type PlaceDetail, type Reason } from "./api";
+import { CATEGORIES, FACILITIES, type Answer, type Category, type DistrictRef, type Facility, type PhotoTag, type PlaceDetail, type Reason } from "./api";
 import type { CandidatePrefill } from "./kandidat";
-import type { District, LatLng, ReportKind, ReportPayload } from "./laporan";
+import type { LatLng, ReportKind, ReportPayload } from "./laporan";
 
 // Model formulir Laporkan (FR-21 sampai FR-25): isian yang disimpan di draf perangkat (ADR-0033), pemeriksaan per
 // langkah, dan isi yang dikirim ke API. Teks galat ada di messages/id.json; di sini hanya kuncinya.
@@ -30,7 +30,7 @@ export type PhotoDraft = {
   uploadedId: string | null;
 };
 
-export type ConfirmedLocation = { point: LatLng; district: District };
+export type ConfirmedLocation = { point: LatLng; district: DistrictRef };
 
 export type ReportDraft = {
   /**

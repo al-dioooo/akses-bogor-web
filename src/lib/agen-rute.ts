@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { cache } from "react";
-import { apiHeaders, apiPost, apiUrl, type Category, type DistrictPriority, type Status } from "./api";
+import { apiHeaders, apiPost, apiUrl, type Category, type DistrictPriority, type DistrictRef, type Status } from "./api";
 import type { LatLng } from "./laporan";
 
 // Agen bantu memetakan (ADR-0042, ADR-0043): agen yang membantu kontributor menemukan fasilitas publik yang belum punya
@@ -44,13 +44,11 @@ export type OsmType = "node" | "way" | "relation";
 /** Tujuan sebuah kartu: lokasi AksesBogor, atau fasilitas OpenStreetMap yang belum punya data AksesBogor. */
 export type CardTarget = { kind: "aksesbogor"; placeId: string } | { kind: "osm"; osmType: OsmType; osmId: number };
 
-export type District = { slug: string; name: string };
-
 export type { DistrictPriority, PriorityLevel } from "./api";
 
 export type AgentCard =
-  | { type: "tempat"; target: { kind: "aksesbogor"; placeId: string }; name: string; category: Category; district: District; status: Status; lastVerifiedAt: string; verifiedBy?: "tim" | "admin" }
-  | { type: "tempat"; target: { kind: "osm"; osmType: OsmType; osmId: number }; name: string | null; category: Category; district: District; location: LatLng; osmUrl: string; attribution: string }
+  | { type: "tempat"; target: { kind: "aksesbogor"; placeId: string }; name: string; category: Category; district: DistrictRef; status: Status; lastVerifiedAt: string; verifiedBy?: "tim" | "admin" }
+  | { type: "tempat"; target: { kind: "osm"; osmType: OsmType; osmId: number }; name: string | null; category: Category; district: DistrictRef; location: LatLng; osmUrl: string; attribution: string }
   | { type: "rute"; target: CardTarget; name: string | null }
   | ({ type: "prioritas" } & DistrictPriority);
 

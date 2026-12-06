@@ -1,5 +1,5 @@
 import { call } from "./akun";
-import { ApiError, apiHeaders, apiUrl, type Answer, type Category, type Facility, type Photo, type PhotoTag, type Reason, type Status } from "./api";
+import { ApiError, apiHeaders, apiUrl, type Answer, type Category, type DistrictRef, type Facility, type Photo, type PhotoTag, type Reason, type Status } from "./api";
 import type { LatLng, NearbyPlace, ReportKind } from "./laporan";
 
 // Tipe mengikuti docs/openapi.json di akses-bogor-api (route /verifier, /admin, dan /me/reports/{id}). Semua fungsi di
@@ -18,7 +18,7 @@ export type QueueItem = {
   placeId: string | null;
   name: string;
   category: Category;
-  district: { slug: string; name: string };
+  district: DistrictRef;
   reporterName: string;
   photos: number;
   submittedAt: string;
@@ -69,7 +69,7 @@ export type Review = {
     name: string;
     category: Category;
     location: LatLng;
-    district: { slug: string; name: string };
+    district: DistrictRef;
     landmark: string | null;
     description: string | null;
     facilities: FacilityValue[];
@@ -83,7 +83,7 @@ export type Review = {
     name: string;
     category: Category;
     location: LatLng;
-    district: { slug: string; name: string };
+    district: DistrictRef;
     landmark: string | null;
     description: string | null;
     facilities: FacilityValue[];
@@ -94,7 +94,7 @@ export type Review = {
   nearby: NearbyPlace[];
 };
 
-export type RecheckItem = { id: string; name: string; category: Category; district: { slug: string; name: string }; status: Status; lastVerifiedAt: string };
+export type RecheckItem = { id: string; name: string; category: Category; district: DistrictRef; status: Status; lastVerifiedAt: string };
 
 export type Evidence = "terbukti" | "tanpa_bukti";
 export type PublishInput = {

@@ -1,18 +1,17 @@
-import { apiPost as post, type Answer, type Category, type Facility, type PhotoTag, type Reason, type Status } from "./api";
+import { apiPost as post, type Answer, type Category, type DistrictRef, type Facility, type PhotoTag, type Reason, type Status } from "./api";
 
 // Tipe mengikuti docs/openapi.json di akses-bogor-api (route Laporkan dan /map/search). Fungsi di sini hanya dipanggil
 // di server web: route handler /laporkan/* meneruskan permintaan browser ke API (ADR-0029, ADR-0033).
 
 export type LatLng = { lat: number; lng: number };
-export type District = { slug: string; name: string };
 
 /** Lokasi terbit yang mungkin sama dengan tempat yang dilaporkan (FR-23). */
 export type NearbyPlace = { id: string; name: string; category: Category; status: Status; distanceMeters: number };
-export type LocationCheck = { district: District; nearby: NearbyPlace[] };
+export type LocationCheck = { district: DistrictRef; nearby: NearbyPlace[] };
 
 /** Hasil pencarian tempat (ADR-0032): lokasi AksesBogor lebih dulu, lalu hasil Mapbox yang hanya menggeser peta. */
 export type SearchResults = {
-  places: { id: string; name: string; category: Category; status: Status; district: District; location: LatLng }[];
+  places: { id: string; name: string; category: Category; status: Status; district: DistrictRef; location: LatLng }[];
   results: { name: string; address: string | null; location: LatLng; kind: string }[];
 };
 
@@ -43,7 +42,7 @@ export type SubmittedReport = {
   status: "menunggu" | "diterbitkan";
   placeId: string | null;
   name: string;
-  district: District;
+  district: DistrictRef;
   photos: number;
   submittedAt: string;
   /** Terbit langsung: fasilitas Tersedia atau Tidak perlu tanpa foto yang sesuai, disimpan sebagai Belum diketahui. */

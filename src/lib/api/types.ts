@@ -11,6 +11,9 @@ export type Answer = "tersedia" | "tidak_tersedia" | "tidak_perlu" | "belum_tahu
 export type Reason = "tidak_ada" | "rusak" | "terhalang" | "terbatas" | "tidak_sesuai";
 export type PhotoTag = "pintu_masuk" | "toilet_difabel" | "guiding_block" | "lift" | "lainnya";
 
+/** Kecamatan seperti yang disertakan pada tempat, laporan, dan kartu: slug dan nama saja. */
+export type DistrictRef = { slug: string; name: string };
+
 /** Asal data tempat atau foto: laporan warga, atau bukti Street View (ADR-0057). */
 export type VerificationSource = "laporan" | "street_view";
 
