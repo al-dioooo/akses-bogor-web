@@ -54,3 +54,6 @@ export type MapHandle = {
   setThematic(value: Thematic | null): void;
   destroy(): void;
 };
+
+/** Nilai variabel CSS warna dari tema yang sedang aktif, mis. `--color-text-primary`, dalam bentuk yang dibaca Mapbox. */
+export type CssColor = (name: string) => string;

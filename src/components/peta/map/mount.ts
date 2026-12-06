@@ -5,6 +5,7 @@ import { CATEGORY_VAR } from "@/ui/category-pin";
 import type { MapCandidate, MapPlace } from "../places";
 import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
 import { outsideCity } from "./city";
+import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
 import { scheduleRenewal, withToken } from "./token";
@@ -200,28 +201,26 @@ export function mountMap(options: Options): MapHandle {
       delete container.dataset.tematik;
       return;
     }
-    const css = getComputedStyle(document.documentElement);
-    const color = (name: string) => css.getPropertyValue(name).trim();
     const { boundaries, colors } = thematic;
     const data = {
       type: "FeatureCollection" as const,
       features: boundaries.features.map((f) => {
         const fill = colors[f.properties.slug];
-        return { ...f, properties: { ...f.properties, warna: fill ? color(fill) : "rgba(0,0,0,0)" } };
+        return { ...f, properties: { ...f.properties, warna: fill ? cssColor(fill) : "rgba(0,0,0,0)" } };
       }),
     } as Parameters<GeoJSONSource["setData"]>[0];
     const source = map.getSource("tematik") as GeoJSONSource | undefined;
     if (source) source.setData(data);
     else {
       const below = map.getLayer("kota-luar") ? "kota-luar" : map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
-      const hatch = hatchPattern(color("--color-text-secondary"));
+      const hatch = hatchPattern(cssColor("--color-text-secondary"));
       if (map.hasImage("arsir")) map.updateImage("arsir", hatch);
       else map.addImage("arsir", hatch, { pixelRatio: 2 });
       map.addSource("tematik", { type: "geojson", data });
       map.addLayer({ id: "tematik-isi", type: "fill", source: "tematik", paint: { "fill-color": ["to-color", ["get", "warna"]], "fill-opacity": 0.55 } }, below);
       map.addLayer({ id: "tematik-arsir", type: "fill", source: "tematik", paint: { "fill-pattern": "arsir", "fill-opacity": 0.6 } }, below);
       map.addLayer(
-        { id: "tematik-garis", type: "line", source: "tematik", paint: { "line-color": color("--color-text-primary"), "line-width": 1, "line-opacity": 0.7 } },
+        { id: "tematik-garis", type: "line", source: "tematik", paint: { "line-color": cssColor("--color-text-primary"), "line-width": 1, "line-opacity": 0.7 } },
         below,
       );
     }
@@ -252,12 +251,10 @@ export function mountMap(options: Options): MapHandle {
     const source = map.getSource("kota") as GeoJSONSource | undefined;
     if (source) source.setData(data);
     else {
-      const css = getComputedStyle(document.documentElement);
-      const color = (name: string) => css.getPropertyValue(name).trim();
       const label = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
       const width = (from: number, to: number) => ["interpolate", ["linear"], ["zoom"], 10, from, 15, to] as never;
       map.addSource("kota", { type: "geojson", data });
-      map.addLayer({ id: "kota-luar", type: "fill", source: "kota", filter: ["==", ["get", "bagian"], "luar"], paint: { "fill-color": color("--color-bg-canvas"), "fill-opacity": 0.45 } }, label);
+      map.addLayer({ id: "kota-luar", type: "fill", source: "kota", filter: ["==", ["get", "bagian"], "luar"], paint: { "fill-color": cssColor("--color-bg-canvas"), "fill-opacity": 0.45 } }, label);
       map.addLayer(
         {
           id: "kota-halo",
@@ -265,7 +262,7 @@ export function mountMap(options: Options): MapHandle {
           source: "kota",
           filter: ["==", ["get", "bagian"], "batas"],
           layout: { "line-join": "round" },
-          paint: { "line-color": color("--color-bg-canvas"), "line-width": width(5, 8), "line-opacity": 0.85 },
+          paint: { "line-color": cssColor("--color-bg-canvas"), "line-width": width(5, 8), "line-opacity": 0.85 },
         },
         label,
       );
@@ -275,7 +272,7 @@ export function mountMap(options: Options): MapHandle {
           type: "line",
           source: "kota",
           filter: ["==", ["get", "bagian"], "batas"],
-          paint: { "line-color": color("--color-text-primary"), "line-width": width(2.5, 4), "line-dasharray": [2, 1.5] },
+          paint: { "line-color": cssColor("--color-text-primary"), "line-width": width(2.5, 4), "line-dasharray": [2, 1.5] },
         },
         label,
       );
@@ -304,10 +301,8 @@ export function mountMap(options: Options): MapHandle {
     const source = map.getSource("kandidat") as GeoJSONSource | undefined;
     if (source) source.setData(data);
     else {
-      const css = getComputedStyle(document.documentElement);
-      const color = (name: string) => css.getPropertyValue(name).trim();
       for (const category of CATEGORIES) {
-        const image = categoryIcon(category, color(CATEGORY_VAR[category]));
+        const image = categoryIcon(category, cssColor(CATEGORY_VAR[category]));
         if (map.hasImage(`kategori-${category}`)) map.updateImage(`kategori-${category}`, image);
         else map.addImage(`kategori-${category}`, image, { pixelRatio: CANDIDATE_ICON_RATIO });
       }
@@ -318,8 +313,8 @@ export function mountMap(options: Options): MapHandle {
         source: "kandidat",
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, CANDIDATE_ICON_ZOOM - 0.01, 5, CANDIDATE_ICON_ZOOM, 8.5, CANDIDATE_FULL_ZOOM - 0.01, 9.5, CANDIDATE_FULL_ZOOM, 11],
-          "circle-color": color("--color-bg-canvas"),
-          "circle-stroke-color": ["match", ["get", "category"], ...CATEGORIES.flatMap((c) => [c, color(CATEGORY_VAR[c])]), color("--color-icon-secondary")] as never,
+          "circle-color": cssColor("--color-bg-canvas"),
+          "circle-stroke-color": ["match", ["get", "category"], ...CATEGORIES.flatMap((c) => [c, cssColor(CATEGORY_VAR[c])]), cssColor("--color-icon-secondary")] as never,
           "circle-stroke-width": ["step", ["zoom"], 2.5, CANDIDATE_FULL_ZOOM, 3],
         },
       });
@@ -329,8 +324,8 @@ export function mountMap(options: Options): MapHandle {
         source: "kandidat",
         paint: {
           "circle-radius": ["step", ["zoom"], 9, CANDIDATE_ICON_ZOOM, 12, CANDIDATE_FULL_ZOOM, 14],
-          "circle-color": color("--color-bg-canvas"),
-          "circle-stroke-color": color("--color-text-primary"),
+          "circle-color": cssColor("--color-bg-canvas"),
+          "circle-stroke-color": cssColor("--color-text-primary"),
           "circle-stroke-width": 4,
         },
       });
