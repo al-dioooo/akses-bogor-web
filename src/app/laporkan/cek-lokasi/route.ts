@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { checkLocation } from "@/lib/laporan";
-import { apiFailure, invalidInput, readJson, reply } from "@/lib/laporan-proxy";
+import { apiFailure, invalidInput, readJson, reply } from "@/lib/proxy";
 
 /** Cek titik laporan: kecamatan, cakupan Kota Bogor, dan lokasi mirip (FR-22, FR-23). Tanpa akun (ADR-0033). */
 export async function POST(request: NextRequest) {

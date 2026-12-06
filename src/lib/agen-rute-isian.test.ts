@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_HISTORY, MAX_TURN, askFrom, assistantAskFrom, historyFor, isPlaceId, placeTargetFrom, pointFrom, routeTargetFrom } from "./agen-rute-isian";
+import { MAX_HISTORY, MAX_TURN, askFrom, assistantAskFrom, historyFor, isPlaceId, placeTargetFrom, pointFrom, polylineFrom, routeRequestFrom, routeTargetFrom } from "./agen-rute-isian";
 
 describe("pointFrom", () => {
   it("accepts finite coordinates and refuses the rest", () => {
@@ -77,5 +77,37 @@ describe("placeTargetFrom", () => {
     expect(placeTargetFrom({ placeId: "4037ba19-b366-45bc-aceb-270944fe9372" })).toEqual({ placeId: "4037ba19-b366-45bc-aceb-270944fe9372" });
     expect(placeTargetFrom({ osm: { type: "node", id: 9001 } })).toBeNull();
     expect(placeTargetFrom({})).toBeNull();
+  });
+});
+
+describe("routeRequestFrom", () => {
+  const from = { lat: -6.6, lng: 106.8 };
+  const placeId = "4037ba19-b366-45bc-aceb-270944fe9372";
+
+  it("reads the start point, target and optional profile", () => {
+    expect(routeRequestFrom({ from, placeId })).toEqual({ from, target: { placeId }, profil: undefined });
+    expect(routeRequestFrom({ from, osm: { type: "way", id: 7 }, profil: "kursi_roda" })).toEqual({
+      from,
+      target: { osm: { type: "way", id: 7 } },
+      profil: "kursi_roda",
+    });
+  });
+
+  it("refuses a missing start point, a bad target or an unknown profile", () => {
+    expect(routeRequestFrom({ placeId })).toBeNull();
+    expect(routeRequestFrom({ from, placeId: "bukan-uuid" })).toBeNull();
+    expect(routeRequestFrom({ from, placeId, profil: "sepeda" })).toBeNull();
+    expect(routeRequestFrom(null)).toBeNull();
+  });
+});
+
+describe("polylineFrom", () => {
+  it("accepts a polyline of 2 to 60,000 characters", () => {
+    expect(polylineFrom({ polyline: "ab" })).toEqual({ polyline: "ab" });
+    expect(polylineFrom({ polyline: "a".repeat(60_000) })).toEqual({ polyline: "a".repeat(60_000) });
+    expect(polylineFrom({ polyline: "a" })).toBeNull();
+    expect(polylineFrom({ polyline: "a".repeat(60_001) })).toBeNull();
+    expect(polylineFrom({ polyline: 12 })).toBeNull();
+    expect(polylineFrom(null)).toBeNull();
   });
 });

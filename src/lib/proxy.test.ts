@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fromOtherSite } from "./laporan-proxy";
+import { fromOtherSite } from "./proxy";
 
 const SITE = "https://akses-bogor.aldio.dev";
 const PRODUCTION = { NODE_ENV: "production", SITE_URL: SITE };

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { failure } from "@/lib/laporan-proxy";
+import { failure } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 import { fetchReviewPhoto } from "@/lib/verifikasi";
 

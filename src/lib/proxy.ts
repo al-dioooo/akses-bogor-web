@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { ApiError } from "./api";
 import { configuredSiteUrl } from "./situs";
 
-// Bantuan untuk route handler /laporkan/*: browser hanya berbicara dengan server web, yang meneruskan ke API
-// (ADR-0029). Jawaban tidak disimpan cache dan galat API diteruskan dalam bentuk `{ galat, pesan }`.
+// Bantuan untuk route handler web (Laporkan, Agen AI, tanya-rute, Peta): browser hanya berbicara dengan server web,
+// yang meneruskan ke API (ADR-0029). Jawaban tidak disimpan cache dan galat API diteruskan dalam bentuk `{ galat, pesan }`.
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -79,6 +79,9 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
     return null;
   }
 }
+
+/** 403 untuk permintaan dari situs lain (lihat `fromOtherSite`). */
+export const otherSite = () => failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
 
 export const invalidInput = () => failure(400, "input_tidak_valid", "Data yang dikirim tidak sesuai. Periksa lagi isiannya.");
 
