@@ -77,11 +77,52 @@ describe("scheduleRenewal", () => {
     expect(renew).toHaveBeenCalledTimes(2);
   });
 
+  it("waits at least Peta's one second after a new token that is about to expire", async () => {
+    const renew = vi.fn(async () => tokenFor("baru", 1));
+    scheduleRenewal(tokenFor("pertama", 20), renew, () => {}, 1000);
+
+    await vi.advanceTimersByTimeAsync(15 * MINUTE);
+    expect(renew).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(renew).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(renew).toHaveBeenCalledTimes(2);
+  });
+
   it("stops before the next renewal", async () => {
     const renew = vi.fn(async () => tokenFor("baru", 30));
     const stop = scheduleRenewal(tokenFor("pertama", 20), renew, () => {}, 1000);
     stop();
     await vi.advanceTimersByTimeAsync(60 * MINUTE);
     expect(renew).not.toHaveBeenCalled();
+  });
+
+  it("ignores a renewal that was in flight when stopped, and schedules nothing after it", async () => {
+    let finish: (token: ReturnType<typeof tokenFor>) => void = () => {};
+    const renew = vi.fn(() => new Promise<ReturnType<typeof tokenFor>>((resolve) => (finish = resolve)));
+    const onToken = vi.fn();
+    const stop = scheduleRenewal(tokenFor("pertama", 20), renew, onToken, 1000);
+
+    await vi.advanceTimersByTimeAsync(15 * MINUTE);
+    expect(renew).toHaveBeenCalledTimes(1);
+    stop();
+    finish(tokenFor("baru", 1));
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(onToken).not.toHaveBeenCalled();
+    expect(renew).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not retry a renewal that failed after it was stopped", async () => {
+    let fail: (error: Error) => void = () => {};
+    const renew = vi.fn(() => new Promise<never>((_, reject) => (fail = reject)));
+    const stop = scheduleRenewal(tokenFor("pertama", 20), renew, () => {}, 1000);
+
+    await vi.advanceTimersByTimeAsync(15 * MINUTE);
+    stop();
+    fail(new Error("gagal"));
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(renew).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

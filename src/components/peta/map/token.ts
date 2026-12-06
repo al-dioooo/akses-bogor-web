@@ -24,21 +24,28 @@ export function withToken(url: string, token: string) {
 /**
  * Meminta token baru lewat `renew` lima menit sebelum `token` kedaluwarsa, lalu seterusnya untuk setiap token baru, dan
  * memberikannya ke `onToken`. Permintaan yang gagal dicoba lagi semenit kemudian. Jeda sebelum perpanjangan pertama
- * paling pendek satu detik, jeda sesudah token baru paling pendek `minDelay`. Mengembalikan fungsi yang membatalkan
- * perpanjangan yang sedang ditunggu.
+ * paling pendek satu detik, jeda sesudah token baru paling pendek `minDelay`. Mengembalikan fungsi yang menghentikan
+ * perpanjangan: setelah itu `onToken` tidak dipanggil lagi dan tidak ada timer baru, juga bila `renew` sedang berjalan.
  */
 export function scheduleRenewal(token: MapToken, renew: () => Promise<MapToken>, onToken: (token: MapToken) => void, minDelay: number): () => void {
   let timer: number | undefined;
+  // Permintaan yang sedang berjalan tidak bisa dibatalkan, jadi hasilnya diabaikan setelah perpanjangan dihentikan.
+  let stopped = false;
   const delay = (current: MapToken, min: number) => Math.max(Date.parse(current.expiresAt) - Date.now() - RENEW_BEFORE_MS, min);
   const run = async () => {
     try {
       const next = await renew();
+      if (stopped) return;
       onToken(next);
       timer = window.setTimeout(run, delay(next, minDelay));
     } catch {
+      if (stopped) return;
       timer = window.setTimeout(run, RETRY_MS);
     }
   };
   timer = window.setTimeout(run, delay(token, FIRST_MIN_MS));
-  return () => window.clearTimeout(timer);
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+  };
 }
