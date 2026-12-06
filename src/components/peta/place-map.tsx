@@ -31,10 +31,7 @@ import type { MapCandidate, MapPlace } from "./places";
 import { useMapHandle } from "./use-map-handle";
 import { useMediaQuery } from "./use-media-query";
 import { usePanelLayout } from "./use-panel-layout";
-
-/** Elemen bisa menerima fokus: tidak di bagian yang inert dan tidak dikeluarkan dari urutan Tab (marker yang tertutup). */
-const canFocus = (element: HTMLElement | null | undefined): element is HTMLElement =>
-  !!element && element.isConnected && !element.closest("[inert]") && element.tabIndex >= 0 && element.getAttribute("aria-hidden") !== "true";
+import { useSelection, type Chosen } from "./use-selection";
 
 const NARROW = "(width < 48rem)";
 
@@ -73,9 +70,9 @@ export function PlaceMap({
   const frame = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const summaryHeading = useRef<HTMLHeadingElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const [chosen, setSelected] = useState<{ id: string; from: "peta" | "daftar" } | null>(null);
+  // Pilihan ada di sini, bukan di useSelection, karena peta (useMapHandle, yang efeknya berjalan lebih dulu) juga memilih.
+  const [chosen, setSelected] = useState<Chosen | null>(null);
   // Tinggi panel yang dipilih pengguna. Sebelum itu ("awal") lembar ponsel kecil dan panel samping terbuka, langsung dari
   // CSS, jadi tidak ada lompatan saat halaman selesai dimuat.
   const [chosenHeight, setHeight] = useState<SheetHeight | null>(null);
@@ -104,11 +101,6 @@ export function PlaceMap({
   // Lapisan kandidat menyala selama ada kandidat; tombolnya di legenda.
   const [candidatesOn, setCandidatesOn] = useState(true);
   const layerCandidates = candidatesOn && candidates.length > 0 ? candidates : null;
-  // Lokasi atau kandidat yang dipilih lalu hilang karena filter berganti (atau lapisannya dimatikan) tidak lagi dianggap
-  // terpilih.
-  const place = chosen ? places.find((p) => p.id === chosen.id) : undefined;
-  const candidate = chosen && !place ? layerCandidates?.find((c) => c.id === chosen.id) : undefined;
-  const selected = place?.id ?? candidate?.id ?? null;
   const osmCredit = candidateSource?.attribution ?? t("kandidat.attribution");
   const osmCopyright = candidateSource?.url ?? "https://www.openstreetmap.org/copyright";
 
@@ -141,24 +133,17 @@ export function PlaceMap({
     triggers: { state, priority, theme, themeState, chooserOpen, locate: locate.phase },
   });
 
-  // Ringkasan menerima fokus setiap kali lokasi dipilih, supaya pembaca layar langsung membacanya.
-  useEffect(() => {
-    map?.setSelected(selected);
-    if (selected) summaryHeading.current?.focus();
-  }, [map, selected]);
-
-  // Escape menutup ringkasan selama fokus ada di peta, lalu fokus kembali ke marker lokasi itu.
-  useEffect(() => {
-    const element = frame.current;
-    if (!chosen || !element) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setSelected(null);
-      if (chosen.from === "peta") map?.markers.get(chosen.id)?.focus();
-    };
-    element.addEventListener("keydown", onKey);
-    return () => element.removeEventListener("keydown", onKey);
-  }, [map, chosen]);
+  const { place, candidate, selected, summaryHeading, closeSummary, showOnMap } = useSelection({
+    frame,
+    listHeading,
+    map,
+    places,
+    candidates: layerCandidates,
+    chosen,
+    setSelected,
+    setHeight,
+    queueMove,
+  });
 
   // Persebaran disabilitas: jumlah untuk jenis dan tahun yang dipilih, dengan kelas warnanya.
   const disabilityFilter: DisabilityFilter | null = disability && { category: disabilityChoice.category, year: disabilityChoice.year ?? disability.years.at(-1)! };
@@ -260,30 +245,6 @@ export function PlaceMap({
   const themeName = theme === "tidak" ? "" : t(`tematik.pilihan.${theme}.label`);
   // Kunci dan tabel tampil setelah datanya dimuat, juga bila batas kecamatan gagal (lapisan tanpa warna, tabel tetap ada).
   const themeShown = themeState !== "memuat" ? theme : "tidak";
-
-  /**
-   * Menutup ringkasan, lalu fokus kembali ke marker atau ke tombol daftar yang membukanya. Bila marker itu tidak bisa
-   * difokus lagi (mis. lembar di ponsel landscape menutup peta dan membuatnya inert), fokus pindah ke tombol daftar lokasi
-   * itu, atau ke judul daftar.
-   */
-  function closeSummary() {
-    if (!chosen) return;
-    const { id, from } = chosen;
-    setSelected(null);
-    requestAnimationFrame(() => {
-      const marker = map?.markers.get(id);
-      if (from === "peta" && canFocus(marker)) return marker.focus();
-      const show = document.querySelector<HTMLButtonElement>(`[data-tunjukkan="${id}"]`);
-      if (canFocus(show)) return show.focus();
-      listHeading.current?.focus();
-    });
-  }
-
-  function showOnMap(id: string) {
-    setSelected({ id, from: "daftar" });
-    setHeight("setengah");
-    queueMove(id, "show");
-  }
 
   /** Membuka panel daftar di tabel atau daftar lapisan tematik, lalu memindahkan fokus ke sana. */
   function showTable(id: string) {
