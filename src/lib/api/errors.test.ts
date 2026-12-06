@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { call } from "../akun";
-import { ApiError, apiPost, get } from "./http";
+import { ApiError, apiPost, call, get } from "./http";
 
 // Tes karakterisasi: mengunci cara `call`, `apiPost`, dan `get` mengubah jawaban API menjadi `ApiError`, termasuk
 // perbedaannya, sebelum ketiganya disatukan (#288).
