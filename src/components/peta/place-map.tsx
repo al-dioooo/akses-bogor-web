@@ -3,7 +3,7 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import type { CandidateSource, DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority, MapToken } from "@/lib/api";
 import { hasWebGL, readTheme, watchPreferences } from "@/lib/preferences";
@@ -31,6 +31,7 @@ import { AccessibilityKey } from "./tematik/accessibility-key";
 import { AccessibilityList } from "./tematik/accessibility-list";
 import { scoreClass } from "./tematik/aksesibel";
 import type { MapCandidate, MapPlace } from "./places";
+import { useMediaQuery } from "./use-media-query";
 
 type MapState = "awal" | "memuat" | "siap" | "tanpa-webgl" | "galat";
 
@@ -94,22 +95,12 @@ const canFocus = (element: HTMLElement | null | undefined): element is HTMLEleme
   !!element && element.isConnected && !element.closest("[inert]") && element.tabIndex >= 0 && element.getAttribute("aria-hidden") !== "true";
 
 const NARROW = "(width < 48rem)";
-const subscribeNarrow = (onChange: () => void) => {
-  const query = matchMedia(NARROW);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
 
 // Ponsel landscape: panel yang dibuka langsung setinggi layar (globals.css), karena setengah layar hanya menyisakan
 // beberapa piksel isi.
 const SHORT = "(height < 32rem)";
 /** Teks untuk atribusi peta (HTML Mapbox). */
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const subscribeShort = (onChange: () => void) => {
-  const query = matchMedia(SHORT);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
 
 /**
  * Peta Kota Bogor layar penuh (FR-05, ADR-0016) dengan marker per status, kontrol zoom, dan panel daftar yang berisi
@@ -159,8 +150,8 @@ export function PlaceMap({
   // Tinggi panel yang dipilih pengguna. Sebelum itu ("awal") lembar ponsel kecil dan panel samping terbuka, langsung dari
   // CSS, jadi tidak ada lompatan saat halaman selesai dimuat.
   const [chosenHeight, setHeight] = useState<SheetHeight | null>(null);
-  const narrow = useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW).matches, () => true);
-  const short = useSyncExternalStore(subscribeShort, () => matchMedia(SHORT).matches, () => false);
+  const narrow = useMediaQuery(NARROW, true);
+  const short = useMediaQuery(SHORT, false);
   const height: SheetHeight = chosenHeight ?? (narrow ? "kecil" : "setengah");
   // Peta tematik (ADR-0053): satu lapisan sekaligus. "galat" berarti batas kecamatan gagal dimuat (tabel tetap ada),
   // "tanpa-data" berarti data lapisan itu sendiri gagal dimuat.
