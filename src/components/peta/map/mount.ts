@@ -1,21 +1,15 @@
-import mapboxgl, { type GeoJSONSource } from "mapbox-gl";
-import { CATEGORIES, type MapToken } from "@/lib/api";
+import mapboxgl from "mapbox-gl";
+import type { MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
-import { CATEGORY_VAR } from "@/ui/category-pin";
-import type { MapCandidate, MapPlace } from "../places";
+import type { MapPlace } from "../places";
 import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
 import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
-import { CANDIDATE_ICON_RATIO, categoryIcon } from "./images";
 import { borderLayer } from "./layers/border";
+import { candidateLayer } from "./layers/candidates";
 import { thematicLayer } from "./layers/thematic";
 import { scheduleRenewal, withToken } from "./token";
 import type { MapHandle } from "./types";
-
-// Mulai zoom ini lingkaran kandidat memuat ikon kategorinya (ADR-0053); di bawahnya, tampilan seluruh kota, lingkarannya
-// kecil tanpa ikon supaya ratusan titik tidak saling menutup. Mulai CANDIDATE_FULL_ZOOM lingkaran dan ikonnya penuh.
-const CANDIDATE_ICON_ZOOM = 12;
-const CANDIDATE_FULL_ZOOM = 14;
 
 export type { MapHandle, Thematic } from "./types";
 
@@ -53,9 +47,6 @@ export function mountMap(options: Options): MapHandle {
   let insets = options.insets ?? NO_INSETS;
   let camera = options.camera ?? insets;
   let covers: Rect[] = [];
-  let candidates: Parameters<MapHandle["setCandidates"]>[0] = null;
-  let candidateById = new Map<string, MapCandidate>();
-  let selected: string | null = null;
   let token = options.token;
   let night = options.night;
   let ready = false;
@@ -108,6 +99,18 @@ export function mountMap(options: Options): MapHandle {
   map.on("style.load", thematic.draw);
   const border = borderLayer(map, styleReady, cssColor, () => night);
   map.on("style.load", border.draw);
+  const candidates = candidateLayer(map, styleReady, cssColor);
+  map.on("style.load", candidates.draw);
+
+  map.on("click", (event) => {
+    // Klik pada marker lokasi (tombol HTML di atas kanvas) bukan klik kandidat.
+    if (event.originalEvent.target instanceof Element && event.originalEvent.target.closest(".mapboxgl-marker")) return;
+    const id = candidates.at(event.point);
+    if (id) options.onSelect(id);
+  });
+  map.on("mousemove", (event) => {
+    map.getCanvas().style.cursor = candidates.at(event.point) ? "pointer" : "";
+  });
 
   const markers = new Map<string, HTMLButtonElement>();
   const pins = new Map<string, mapboxgl.Marker>();
@@ -168,7 +171,7 @@ export function mountMap(options: Options): MapHandle {
       }
     }
     // Kandidat di bagian yang terlihat ikut daftar "Belum ada data" di panel.
-    for (const candidate of candidates?.items ?? []) if (isVisible(map.project([candidate.lng, candidate.lat]), rect, covers)) ids.push(candidate.id);
+    for (const candidate of candidates.items()) if (isVisible(map.project([candidate.lng, candidate.lat]), rect, covers)) ids.push(candidate.id);
     options.onView(rect ? ids : null);
   };
   const padding = () => {
@@ -194,103 +197,6 @@ export function mountMap(options: Options): MapHandle {
     if (!ready && !map.isStyleLoaded()) options.onFail();
   });
 
-  // Kandidat: lingkaran berlubang bergaris warna kategori (issue #199), lebih kecil dari marker dan tanpa warna status.
-  // Mulai CANDIDATE_ICON_ZOOM lingkarannya membesar dan memuat ikon kategori, supaya kategori tidak ditandai warna saja,
-  // dan mulai CANDIDATE_FULL_ZOOM ukurannya penuh.
-  // Gaya baru (juga saat tema berganti) menghapus lapisan dan gambar ikon, jadi keduanya digambar ulang setiap kali gaya
-  // selesai dimuat, dengan warna tema saat itu.
-  const drawCandidates = () => {
-    if (!styleReady(drawCandidates)) return;
-    if (!candidates) {
-      for (const id of ["kandidat-ikon", "kandidat-pilih", "kandidat"]) if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource("kandidat")) map.removeSource("kandidat");
-      return;
-    }
-    const data = {
-      type: "FeatureCollection" as const,
-      features: candidates.items.map((c) => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [c.lng, c.lat] }, properties: { id: c.id, category: c.category } })),
-    };
-    const source = map.getSource("kandidat") as GeoJSONSource | undefined;
-    if (source) source.setData(data);
-    else {
-      for (const category of CATEGORIES) {
-        const image = categoryIcon(category, cssColor(CATEGORY_VAR[category]));
-        if (map.hasImage(`kategori-${category}`)) map.updateImage(`kategori-${category}`, image);
-        else map.addImage(`kategori-${category}`, image, { pixelRatio: CANDIDATE_ICON_RATIO });
-      }
-      map.addSource("kandidat", { type: "geojson", data, attribution: candidates.attribution });
-      map.addLayer({
-        id: "kandidat",
-        type: "circle",
-        source: "kandidat",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, CANDIDATE_ICON_ZOOM - 0.01, 5, CANDIDATE_ICON_ZOOM, 8.5, CANDIDATE_FULL_ZOOM - 0.01, 9.5, CANDIDATE_FULL_ZOOM, 11],
-          "circle-color": cssColor("--color-bg-canvas"),
-          "circle-stroke-color": ["match", ["get", "category"], ...CATEGORIES.flatMap((c) => [c, cssColor(CATEGORY_VAR[c])]), cssColor("--color-icon-secondary")] as never,
-          "circle-stroke-width": ["step", ["zoom"], 2.5, CANDIDATE_FULL_ZOOM, 3],
-        },
-      });
-      map.addLayer({
-        id: "kandidat-pilih",
-        type: "circle",
-        source: "kandidat",
-        paint: {
-          "circle-radius": ["step", ["zoom"], 9, CANDIDATE_ICON_ZOOM, 12, CANDIDATE_FULL_ZOOM, 14],
-          "circle-color": cssColor("--color-bg-canvas"),
-          "circle-stroke-color": cssColor("--color-text-primary"),
-          "circle-stroke-width": 4,
-        },
-      });
-      map.addLayer({
-        id: "kandidat-ikon",
-        type: "symbol",
-        source: "kandidat",
-        minzoom: CANDIDATE_ICON_ZOOM,
-        layout: {
-          "icon-image": ["concat", "kategori-", ["get", "category"]],
-          // 14 px penuh; di antara kedua zoom 10 px, pas di lingkaran yang lebih kecil.
-          "icon-size": ["step", ["zoom"], 0.72, CANDIDATE_FULL_ZOOM, 1],
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-        },
-      });
-    }
-    map.setFilter("kandidat-pilih", ["==", ["get", "id"], selected ?? ""]);
-  };
-  map.on("style.load", drawCandidates);
-
-  // Lingkaran kandidat kecil, jadi sentuhan atau klik dalam 12 px dari titiknya ikut memilihnya (target 24 × 24 px);
-  // yang terdekat menang.
-  const candidateAt = (point: mapboxgl.Point) => {
-    if (!candidates || !map.getLayer("kandidat")) return null;
-    const hits = map.queryRenderedFeatures(
-      [
-        [point.x - 12, point.y - 12],
-        [point.x + 12, point.y + 12],
-      ],
-      { layers: ["kandidat"] },
-    );
-    let nearest: string | null = null;
-    let distance = Infinity;
-    for (const hit of hits) {
-      const candidate = candidateById.get(String((hit as { properties?: { id?: unknown } }).properties?.id));
-      if (!candidate) continue;
-      const { x, y } = map.project([candidate.lng, candidate.lat]);
-      const d = Math.hypot(x - point.x, y - point.y);
-      if (d < distance) [nearest, distance] = [candidate.id, d];
-    }
-    return nearest;
-  };
-  map.on("click", (event) => {
-    // Klik pada marker lokasi (tombol HTML di atas kanvas) bukan klik kandidat.
-    if (event.originalEvent.target instanceof Element && event.originalEvent.target.closest(".mapboxgl-marker")) return;
-    const id = candidateAt(event.point);
-    if (id) options.onSelect(id);
-  });
-  map.on("mousemove", (event) => {
-    map.getCanvas().style.cursor = candidateAt(event.point) ? "pointer" : "";
-  });
-
   const stopRenewal = scheduleRenewal(
     token,
     options.renewToken,
@@ -307,12 +213,12 @@ export function mountMap(options: Options): MapHandle {
     zoomOut: () => map.zoomOut(),
     reset: () => map.fitBounds(KOTA_BOGOR, { padding: padding() }),
     show(id) {
-      const place = byId.get(id) ?? candidateById.get(id);
+      const place = byId.get(id) ?? candidates.get(id);
       // Padding tidak disimpan sebagai padding peta, supaya perpindahan berikutnya tidak ikut bergeser.
       if (place) map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(), retainPadding: false });
     },
     reveal(id) {
-      const place = byId.get(id) ?? candidateById.get(id);
+      const place = byId.get(id) ?? candidates.get(id);
       if (!place) return;
       const container = map.getContainer();
       const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
@@ -352,13 +258,10 @@ export function mountMap(options: Options): MapHandle {
         button.setAttribute("aria-expanded", String(placeId === id));
         button.style.zIndex = placeId === id ? "1" : "";
       }
-      selected = id;
-      if (map.getLayer("kandidat-pilih")) map.setFilter("kandidat-pilih", ["==", ["get", "id"], id ?? ""]);
+      candidates.select(id);
     },
     setCandidates(value) {
-      candidates = value;
-      candidateById = new Map(value?.items.map((c) => [c.id, c]));
-      drawCandidates();
+      candidates.set(value);
       if (ready) updateView();
     },
     setNight(value) {
