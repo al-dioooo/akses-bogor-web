@@ -80,6 +80,9 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
   }
 }
 
+/** 403 untuk permintaan dari situs lain (lihat `fromOtherSite`). */
+export const otherSite = () => failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
+
 export const invalidInput = () => failure(400, "input_tidak_valid", "Data yang dikirim tidak sesuai. Periksa lagi isiannya.");
 
 /** Galat dari API diteruskan dengan status dan `retry-after`-nya; API yang tidak terhubung menjadi 502. */

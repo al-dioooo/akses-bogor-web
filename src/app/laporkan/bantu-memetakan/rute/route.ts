@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { walkingRoute } from "@/lib/agen-rute";
 import { pointFrom, routeTargetFrom } from "@/lib/agen-rute-isian";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
+import { apiFailure, failure, fromOtherSite, otherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { profileFrom } from "@/lib/rute-aksesibel";
 import { accessibleRoute } from "@/lib/rute-aksesibel-api";
 import { sessionToken } from "@/lib/sesi";
@@ -12,7 +12,7 @@ import { sessionToken } from "@/lib/sesi";
  * AksesBogor (ADR-0055); tidak disimpan dan tidak pernah dikirim ke agen.
  */
 export async function POST(request: NextRequest) {
-  if (fromOtherSite(request)) return failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
+  if (fromOtherSite(request)) return otherSite();
   const token = await sessionToken();
   if (!token) return failure(401, "belum_masuk", "Masuk dulu untuk melihat rute.");
   const body = (await readJson(request, 1024)) as { from?: unknown } | null;

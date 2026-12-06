@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { pointFrom, routeTargetFrom } from "@/lib/agen-rute-isian";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
+import { apiFailure, fromOtherSite, otherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { profileFrom } from "@/lib/rute-aksesibel";
 import { accessibleRoute } from "@/lib/rute-aksesibel-api";
 import { sessionToken } from "@/lib/sesi";
@@ -12,7 +12,7 @@ import { visitorWalkingRoute } from "@/lib/tanya-rute";
  * Mapbox Directions atau, dengan `profil`, untuk Valhalla di server AksesBogor (ADR-0055); tidak disimpan.
  */
 export async function POST(request: NextRequest) {
-  if (fromOtherSite(request)) return failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
+  if (fromOtherSite(request)) return otherSite();
   const body = (await readJson(request, 1024)) as { from?: unknown } | null;
   const from = pointFrom(body?.from);
   const target = routeTargetFrom(body);

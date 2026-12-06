@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { askAgen } from "@/lib/agen";
 import { assistantAskFrom } from "@/lib/agen-rute-isian";
-import { apiFailure, failure, fromOtherSite, invalidInput, readJson, reply } from "@/lib/proxy";
+import { apiFailure, fromOtherSite, otherSite, invalidInput, readJson, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 
 /**
@@ -10,7 +10,7 @@ import { sessionToken } from "@/lib/sesi";
  * terdekat dan tidak mengirimnya ke model. Tidak ada yang disimpan di server web.
  */
 export async function POST(request: NextRequest) {
-  if (fromOtherSite(request)) return failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
+  if (fromOtherSite(request)) return otherSite();
   const input = assistantAskFrom(await readJson(request, 16 * 1024));
   if (!input) return invalidInput();
   try {

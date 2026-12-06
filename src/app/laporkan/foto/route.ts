@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { uploadPhoto } from "@/lib/laporan";
-import { apiFailure, failure, fromOtherSite, reply } from "@/lib/proxy";
+import { apiFailure, failure, fromOtherSite, otherSite, reply } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
 
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -9,7 +9,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 
 /** Unggah satu foto laporan saat "Kirim laporan" (ADR-0031, ADR-0033). Butuh sesi. */
 export async function POST(request: NextRequest) {
-  if (fromOtherSite(request)) return failure(403, "asal_tidak_valid", "Permintaan ini tidak berasal dari AksesBogor.");
+  if (fromOtherSite(request)) return otherSite();
   const token = await sessionToken();
   if (!token) return failure(401, "belum_masuk", "Masuk dulu untuk mengirim laporan.");
   const contentType = request.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
