@@ -36,6 +36,19 @@ pnpm exec playwright install chromium     # sekali saja, untuk pnpm test:a11y
 | `pnpm tokens` | Menulis ulang `src/app/tokens.css` dari ekspor variable Figma |
 | `pnpm test` | Tes Vitest untuk komponen klien dan fungsi kecil (`src/**/*.test.ts(x)`) di jsdom |
 | `pnpm test:a11y` | Build, lalu tes Playwright + axe-core di ponsel dan desktop, dengan data dari API tiruan di `e2e/mock-api` |
+| `pnpm openapi` | Memperbarui salinan kontrak API di `kontrak/openapi.json` (lihat [Kontrak API](#kontrak-api)) |
+
+### Kontrak API
+
+Web menyalin beberapa batas dan enum dari API: kategori, status, fasilitas, jawaban, alasan, tag foto, panjang isian Laporkan, nama tampilan, alasan admin, dan batas Agen AI. `src/lib/kontrak-api.test.ts` (bagian dari `pnpm test`) membandingkan salinan itu dengan `kontrak/openapi.json`, salinan `docs/openapi.json` dari cabang `main` [akses-bogor-api](https://github.com/al-dioooo/akses-bogor-api). Commit sumbernya tercatat di `kontrak/sumber.json`. CI web tidak mengambil apa pun dari repo API.
+
+Setiap kali API mengubah skemanya, perbarui salinannya dari checkout akses-bogor-api (bawaannya `../akses-bogor-api`):
+
+```bash
+pnpm openapi ../akses-bogor-api
+```
+
+Skrip menjalankan `git fetch` di folder itu dan membaca `origin/main`, jadi perubahan lokal yang belum digabung tidak ikut. Lalu jalankan `pnpm test`. Bila tes kontrak gagal, ubah konstanta web (bukan tesnya) sampai lulus, dan commit `kontrak/` bersama perubahan itu.
 
 ## Environment Variables
 
