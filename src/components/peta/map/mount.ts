@@ -2,7 +2,8 @@ import mapboxgl from "mapbox-gl";
 import type { MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import type { MapPlace } from "../places";
-import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
+import { NO_INSETS, isVisible, visibleRect, type Insets, type Rect } from "./area";
+import { focusPadding, needsReveal, padding } from "./camera";
 import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { borderLayer } from "./layers/border";
@@ -56,7 +57,7 @@ export function mountMap(options: Options): MapHandle {
     container: options.container,
     style: night ? STYLE.gelap : STYLE.terang,
     bounds: KOTA_BOGOR,
-    fitBoundsOptions: { padding: cameraPadding(options.container.clientWidth, options.container.clientHeight, [camera, insets]) },
+    fitBoundsOptions: { padding: padding(options.container.clientWidth, options.container.clientHeight, camera, insets) },
     maxBounds: AREA,
     // Zoom 9 (dengan batas AREA) supaya seluruh kota muat di bagian peta yang sempit di atas lembar ponsel; di zoom 10
     // kota setinggi kira-kira 280 px.
@@ -174,16 +175,10 @@ export function mountMap(options: Options): MapHandle {
     for (const candidate of candidates.items()) if (isVisible(map.project([candidate.lng, candidate.lat]), rect, covers)) ids.push(candidate.id);
     options.onView(rect ? ids : null);
   };
-  const padding = () => {
+  /** Lebar dan tinggi kanvas peta saat ini. */
+  const size = () => {
     const container = map.getContainer();
-    return cameraPadding(container.clientWidth, container.clientHeight, [camera, insets]);
-  };
-  // Untuk memusatkan satu titik: tepat bagian yang terlihat, tanpa jarak tambahan. Di ponsel pendek bagian itu bisa lebih
-  // sempit dari padding biasa, dan tanpa ini titiknya dipusatkan di seluruh kanvas, di balik panel.
-  const focusPadding = () => {
-    const container = map.getContainer();
-    const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
-    return rect ? { top: rect.top, right: container.clientWidth - rect.right, bottom: container.clientHeight - rect.bottom, left: rect.left } : padding();
+    return [container.clientWidth, container.clientHeight] as const;
   };
   map.on("load", () => {
     ready = true;
@@ -211,22 +206,18 @@ export function mountMap(options: Options): MapHandle {
     markers,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
-    reset: () => map.fitBounds(KOTA_BOGOR, { padding: padding() }),
+    reset: () => map.fitBounds(KOTA_BOGOR, { padding: padding(...size(), camera, insets) }),
     show(id) {
       const place = byId.get(id) ?? candidates.get(id);
       // Padding tidak disimpan sebagai padding peta, supaya perpindahan berikutnya tidak ikut bergeser.
-      if (place) map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(), retainPadding: false });
+      if (place) map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(...size(), camera, insets), retainPadding: false });
     },
     reveal(id) {
       const place = byId.get(id) ?? candidates.get(id);
       if (!place) return;
-      const container = map.getContainer();
-      const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
-      const { x, y } = map.project([place.lng, place.lat]);
       // Titik yang sudah terlihat, tidak terlalu dekat ke tepi, tidak digeser.
-      const margin = rect ? Math.min(56, (rect.bottom - rect.top) / 4, (rect.right - rect.left) / 4) : 0;
-      if (rect && x >= rect.left + margin && x <= rect.right - margin && y >= rect.top + margin && y <= rect.bottom - margin) return;
-      map.easeTo({ center: [place.lng, place.lat], padding: focusPadding(), retainPadding: false });
+      if (!needsReveal(map.project([place.lng, place.lat]), visibleRect(...size(), insets))) return;
+      map.easeTo({ center: [place.lng, place.lat], padding: focusPadding(...size(), camera, insets), retainPadding: false });
     },
     showUser({ lng, lat }) {
       const [[west, south], [east, north]] = AREA;
@@ -239,7 +230,7 @@ export function mountMap(options: Options): MapHandle {
       } else {
         user.setLngLat([lng, lat]);
       }
-      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(), retainPadding: false });
+      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(...size(), camera, insets), retainPadding: false });
       return true;
     },
     setPlaces(next) {
