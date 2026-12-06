@@ -3,9 +3,12 @@
 import { useTranslations } from "next-intl";
 import type { DistrictPriority } from "@/lib/api";
 import { PriorityKey } from "./priority-key";
+import { PriorityLegend } from "./priority-legend";
 import { ThematicChooser } from "./thematic-chooser";
 import { DisabilityKey } from "./tematik/disability-key";
+import { DisabilityTable } from "./tematik/disability-table";
 import { AccessibilityKey } from "./tematik/accessibility-key";
+import { AccessibilityList } from "./tematik/accessibility-list";
 import type { useThematicLayers } from "./use-thematic-layers";
 
 /**
@@ -95,5 +98,24 @@ export function ThematicPanel({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Tabel atau daftar lapisan tematik yang dipilih, di panel daftar: data yang sama dengan lapisan peta sebagai teks, untuk
+ * yang tidak bisa melihat atau memakai peta. Kuncinya ada di ThematicPanel.
+ */
+export function ThematicTables({ themes, priority }: { themes: ReturnType<typeof useThematicLayers>; priority: DistrictPriority | null }) {
+  const { themeShown, themeState, boundaries, disability, disabilityFilter, disabilityWidth, disabilityMax, accessibility } = themes;
+  const attribution = boundaries?.attribution ?? null;
+
+  return (
+    <>
+      {themeShown === "prioritas" && priority && <PriorityLegend priority={priority} attribution={attribution} />}
+      {themeShown === "disabilitas" && disability && disabilityFilter && themeState !== "tanpa-data" && (
+        <DisabilityTable data={disability} filter={disabilityFilter} width={disabilityWidth} max={disabilityMax} attribution={attribution} />
+      )}
+      {themeShown === "aksesibel" && accessibility && themeState !== "tanpa-data" && <AccessibilityList data={accessibility} attribution={attribution} />}
+    </>
   );
 }

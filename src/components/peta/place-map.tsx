@@ -17,11 +17,8 @@ import { MarkerPortals } from "./marker-portals";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
-import { PriorityLegend } from "./priority-legend";
-import { DisabilityTable } from "./tematik/disability-table";
-import { AccessibilityList } from "./tematik/accessibility-list";
 import type { MapCandidate, MapPlace } from "./places";
-import { ThematicPanel } from "./thematic-panel";
+import { ThematicPanel, ThematicTables } from "./thematic-panel";
 import { useMapHandle } from "./use-map-handle";
 import { useMediaQuery } from "./use-media-query";
 import { usePanelLayout } from "./use-panel-layout";
@@ -258,19 +255,7 @@ export function PlaceMap({
                 <p className="rounded-2xl bg-bg-sunken p-4 text-text-secondary">{t("list.none")}</p>
               ))}
             {shownCandidates && <CandidateList candidates={shownCandidates} onShow={ready ? showOnMap : undefined} />}
-            {themes.themeShown === "prioritas" && priority && <PriorityLegend priority={priority} attribution={themes.boundaries?.attribution ?? null} />}
-            {themes.themeShown === "disabilitas" && themes.disability && themes.disabilityFilter && themes.themeState !== "tanpa-data" && (
-              <DisabilityTable
-                data={themes.disability}
-                filter={themes.disabilityFilter}
-                width={themes.disabilityWidth}
-                max={themes.disabilityMax}
-                attribution={themes.boundaries?.attribution ?? null}
-              />
-            )}
-            {themes.themeShown === "aksesibel" && themes.accessibility && themes.themeState !== "tanpa-data" && (
-              <AccessibilityList data={themes.accessibility} attribution={themes.boundaries?.attribution ?? null} />
-            )}
+            <ThematicTables themes={themes} priority={priority} />
           </div>
         )}
       </PlaceSheet>
