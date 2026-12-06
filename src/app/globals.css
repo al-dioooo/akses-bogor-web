@@ -442,7 +442,7 @@ body:has(> .peta-app:not([data-rute-tersembunyi])) {
       )
     );
   }
-  /* Penuh: lembar menutup seluruh peta, dan bagian di baliknya tidak bisa difokus (lihat place-map.tsx). */
+  /* Penuh: lembar menutup seluruh peta, dan bagian di baliknya tidak bisa difokus (lihat src/components/peta/use-panel-layout.ts). */
   &[data-tinggi="penuh"] {
     --peta-bawah: 100%;
   }
