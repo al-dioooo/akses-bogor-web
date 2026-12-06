@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import type { FormState } from "@/components/akun/form-state";
+import { apiMessageOr } from "@/lib/aksi";
 import { ApiError } from "@/lib/api";
 import { sessionToken } from "@/lib/sesi";
 import { addVerifier, removeVerifier } from "@/lib/verifikasi";
@@ -20,7 +21,7 @@ export async function addTeamMember(_state: FormState, form: FormData): Promise<
     refresh();
     return { notice: t("added", { name: member.displayName }) };
   } catch (error) {
-    const message = error instanceof ApiError && error.status > 0 ? error.message : t("server");
+    const message = apiMessageOr(error, t("server"));
     return { error: { field: error instanceof ApiError && error.status === 400 ? "email" : undefined, message }, values: { email } };
   }
 }
@@ -34,6 +35,6 @@ export async function removeTeamMember(_state: FormState, form: FormData): Promi
     refresh();
     return { notice: t("removed", { name: String(form.get("name") ?? "") }) };
   } catch (error) {
-    return { error: { message: error instanceof ApiError && error.status > 0 ? error.message : t("server") } };
+    return { error: { message: apiMessageOr(error, t("server")) } };
   }
 }
