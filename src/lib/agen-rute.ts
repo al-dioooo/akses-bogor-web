@@ -58,17 +58,19 @@ export type AgentSource =
   | { type: "lokasi"; placeId: string; name: string; lastVerifiedAt: string; verifiedBy?: "tim" | "admin" }
   | { type: "pengetahuan"; citation: string; title: string; url: string; license: string; attribution: string | null };
 
+/** Jawaban Agen AI dari `POST /route-assistant/ask` (ADR-0054). */
 export type AgentAnswer = { answer: string; sources: AgentSource[]; model: string | null; cards: AgentCard[] };
 
 /** Tujuan rute jalan kaki dalam bentuk badan API. */
 export type RouteTarget = { placeId: string } | { osm: { type: OsmType; id: number } };
 
-export const walkingRoute = (token: string, input: { from: LatLng } & RouteTarget) => apiPost<WalkingRoute>("/route/walking", { json: input }, token);
+/** Rute jalan kaki untuk kontributor dan pengunjung; token sesi diteruskan bila ada. */
+export const walkingRoute = (token: string | null, input: { from: LatLng } & RouteTarget) =>
+  apiPost<WalkingRoute>("/route/walking", { json: input }, token ?? undefined);
 
-export const routeObstacles = (token: string, input: { polyline: string }) => apiPost<RouteObstacles>("/route/obstacles", { json: input }, token);
-
-export const askAgent = (token: string, input: { question: string; history: AgentTurn[]; placeId?: string }) =>
-  apiPost<AgentAnswer>("/agent/ask", { json: input }, token);
+/** Hambatan OpenStreetMap di dekat garis rute; token sesi diteruskan bila ada. */
+export const routeObstacles = (token: string | null, input: { polyline: string }) =>
+  apiPost<RouteObstacles>("/route/obstacles", { json: input }, token ?? undefined);
 
 /**
  * Apakah agen dibuka di API. Tanpa token, API menjawab 503 `agen_rute_belum_aktif` selama `ROUTE_AGENT_ENABLED`

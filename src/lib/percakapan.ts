@@ -1,4 +1,4 @@
-import type { AgenCard } from "./agen";
+import type { AgentCard } from "./agen-rute";
 import type { AgentSource, AgentTurn } from "./agen-rute";
 import { historyFor } from "./agen-rute-isian";
 import type { LatLng } from "./laporan";
@@ -17,7 +17,7 @@ export type AgentMessage = {
   role: "agent";
   content: string;
   sources: AgentSource[];
-  cards: AgenCard[];
+  cards: AgentCard[];
   /** Titik awal saat pertanyaan dikirim, untuk kartu rute. Hanya di memori, tidak pernah disimpan. */
   from?: LatLng;
 };
