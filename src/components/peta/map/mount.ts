@@ -2,12 +2,14 @@ import mapboxgl from "mapbox-gl";
 import type { MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import type { MapPlace } from "../places";
-import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
+import { NO_INSETS, visibleRect, type Insets, type Rect } from "./area";
+import { focusPadding, needsReveal, padding } from "./camera";
 import { cssColor } from "./colors";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { borderLayer } from "./layers/border";
 import { candidateLayer } from "./layers/candidates";
 import { thematicLayer } from "./layers/thematic";
+import { placeMarkers, updateView } from "./markers";
 import { scheduleRenewal, withToken } from "./token";
 import type { MapHandle } from "./types";
 
@@ -43,7 +45,6 @@ type Options = {
 
 /** Peta Mapbox GL JS untuk halaman Peta (ADR-0016): marker HTML berupa tombol, tanpa rotasi dan kemiringan. */
 export function mountMap(options: Options): MapHandle {
-  let places = options.places;
   let insets = options.insets ?? NO_INSETS;
   let camera = options.camera ?? insets;
   let covers: Rect[] = [];
@@ -56,7 +57,7 @@ export function mountMap(options: Options): MapHandle {
     container: options.container,
     style: night ? STYLE.gelap : STYLE.terang,
     bounds: KOTA_BOGOR,
-    fitBoundsOptions: { padding: cameraPadding(options.container.clientWidth, options.container.clientHeight, [camera, insets]) },
+    fitBoundsOptions: { padding: padding(options.container.clientWidth, options.container.clientHeight, camera, insets) },
     maxBounds: AREA,
     // Zoom 9 (dengan batas AREA) supaya seluruh kota muat di bagian peta yang sempit di atas lembar ponsel; di zoom 10
     // kota setinggi kira-kira 280 px.
@@ -112,86 +113,24 @@ export function mountMap(options: Options): MapHandle {
     map.getCanvas().style.cursor = candidates.at(event.point) ? "pointer" : "";
   });
 
-  const markers = new Map<string, HTMLButtonElement>();
-  const pins = new Map<string, mapboxgl.Marker>();
+  const markers = placeMarkers(map, options);
+  markers.set(options.places);
   let user: mapboxgl.Marker | undefined;
-  let byId = new Map<string, MapPlace>();
-  const placeMarkers = (next: MapPlace[]) => {
-    places = next;
-    byId = new Map(places.map((place) => [place.id, place]));
-    for (const [id, pin] of pins) {
-      if (byId.has(id)) continue;
-      pin.remove();
-      pins.delete(id);
-      markers.delete(id);
-    }
-    for (const place of places) {
-      const pin = pins.get(place.id);
-      if (pin) {
-        pin.setLngLat([place.lng, place.lat]);
-        markers.get(place.id)!.setAttribute("aria-label", options.markerLabel(place));
-        continue;
-      }
-      const button = document.createElement("button");
-      button.type = "button";
-      // role ditulis eksplisit karena Mapbox memberi role="img" pada marker yang belum punya role.
-      button.setAttribute("role", "button");
-      button.setAttribute("aria-label", options.markerLabel(place));
-      button.setAttribute("aria-expanded", "false");
-      button.className = "grid size-11 cursor-pointer place-items-center rounded-full";
-      button.addEventListener("click", () => options.onSelect(place.id));
-      pins.set(place.id, new mapboxgl.Marker({ element: button }).setLngLat([place.lng, place.lat]).addTo(map));
-      markers.set(place.id, button);
-    }
-    // Urutan Tab di antara marker mengikuti urutan lokasi (utara ke selatan), juga setelah marker baru ditambahkan.
-    const order = places.map((place) => markers.get(place.id)!);
-    const layer = map.getCanvasContainer();
-    const current = [...layer.children].filter((element) => order.includes(element as HTMLButtonElement));
-    if (order.some((element, index) => current[index] !== element)) for (const element of order) layer.appendChild(element);
-    options.onMarkers(new Map(markers));
-  };
-  placeMarkers(places);
 
-  // Marker di luar bagian peta yang terlihat (di luar layar, di balik panel, atau di bawah pencarian dan kontrol) keluar
-  // dari urutan Tab dan disembunyikan dari pembaca layar, supaya fokus tidak pernah tertutup (WCAG 2.4.11); daftar ikut
-  // bagian yang terlihat.
-  const updateView = () => {
+  // Daftar di panel ikut bagian peta yang terlihat, dan marker di luarnya keluar dari urutan Tab.
+  const view = () => options.onView(updateView(map, markers, candidates.items(), insets, covers));
+  /** Lebar dan tinggi kanvas peta saat ini. */
+  const size = () => {
     const container = map.getContainer();
-    const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
-    const ids: string[] = [];
-    for (const place of places) {
-      const inside = isVisible(map.project([place.lng, place.lat]), rect, covers);
-      const button = markers.get(place.id)!;
-      button.tabIndex = inside ? 0 : -1;
-      if (inside) {
-        button.removeAttribute("aria-hidden");
-        ids.push(place.id);
-      } else {
-        button.setAttribute("aria-hidden", "true");
-      }
-    }
-    // Kandidat di bagian yang terlihat ikut daftar "Belum ada data" di panel.
-    for (const candidate of candidates.items()) if (isVisible(map.project([candidate.lng, candidate.lat]), rect, covers)) ids.push(candidate.id);
-    options.onView(rect ? ids : null);
-  };
-  const padding = () => {
-    const container = map.getContainer();
-    return cameraPadding(container.clientWidth, container.clientHeight, [camera, insets]);
-  };
-  // Untuk memusatkan satu titik: tepat bagian yang terlihat, tanpa jarak tambahan. Di ponsel pendek bagian itu bisa lebih
-  // sempit dari padding biasa, dan tanpa ini titiknya dipusatkan di seluruh kanvas, di balik panel.
-  const focusPadding = () => {
-    const container = map.getContainer();
-    const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
-    return rect ? { top: rect.top, right: container.clientWidth - rect.right, bottom: container.clientHeight - rect.bottom, left: rect.left } : padding();
+    return [container.clientWidth, container.clientHeight] as const;
   };
   map.on("load", () => {
     ready = true;
-    updateView();
+    view();
     options.onReady();
   });
-  map.on("moveend", updateView);
-  map.on("resize", () => ready && updateView());
+  map.on("moveend", view);
+  map.on("resize", () => ready && view());
   // Galat sebelum gaya peta termuat (mis. token ditolak) berarti peta gagal; galat satu tile sesudahnya diabaikan.
   map.on("error", () => {
     if (!ready && !map.isStyleLoaded()) options.onFail();
@@ -208,25 +147,21 @@ export function mountMap(options: Options): MapHandle {
   );
 
   return {
-    markers,
+    markers: markers.buttons,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
-    reset: () => map.fitBounds(KOTA_BOGOR, { padding: padding() }),
+    reset: () => map.fitBounds(KOTA_BOGOR, { padding: padding(...size(), camera, insets) }),
     show(id) {
-      const place = byId.get(id) ?? candidates.get(id);
+      const place = markers.get(id) ?? candidates.get(id);
       // Padding tidak disimpan sebagai padding peta, supaya perpindahan berikutnya tidak ikut bergeser.
-      if (place) map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(), retainPadding: false });
+      if (place) map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(...size(), camera, insets), retainPadding: false });
     },
     reveal(id) {
-      const place = byId.get(id) ?? candidates.get(id);
+      const place = markers.get(id) ?? candidates.get(id);
       if (!place) return;
-      const container = map.getContainer();
-      const rect = visibleRect(container.clientWidth, container.clientHeight, insets);
-      const { x, y } = map.project([place.lng, place.lat]);
       // Titik yang sudah terlihat, tidak terlalu dekat ke tepi, tidak digeser.
-      const margin = rect ? Math.min(56, (rect.bottom - rect.top) / 4, (rect.right - rect.left) / 4) : 0;
-      if (rect && x >= rect.left + margin && x <= rect.right - margin && y >= rect.top + margin && y <= rect.bottom - margin) return;
-      map.easeTo({ center: [place.lng, place.lat], padding: focusPadding(), retainPadding: false });
+      if (!needsReveal(map.project([place.lng, place.lat]), visibleRect(...size(), insets))) return;
+      map.easeTo({ center: [place.lng, place.lat], padding: focusPadding(...size(), camera, insets), retainPadding: false });
     },
     showUser({ lng, lat }) {
       const [[west, south], [east, north]] = AREA;
@@ -239,30 +174,27 @@ export function mountMap(options: Options): MapHandle {
       } else {
         user.setLngLat([lng, lat]);
       }
-      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(), retainPadding: false });
+      map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15), padding: focusPadding(...size(), camera, insets), retainPadding: false });
       return true;
     },
     setPlaces(next) {
-      placeMarkers(next);
-      if (ready) updateView();
+      markers.set(next);
+      if (ready) view();
     },
     setInsets(next, nextCovers = [], nextCamera = next) {
       camera = nextCamera;
       if (JSON.stringify([next, nextCovers]) === JSON.stringify([insets, covers])) return;
       insets = next;
       covers = nextCovers;
-      if (ready) updateView();
+      if (ready) view();
     },
     setSelected(id) {
-      for (const [placeId, button] of markers) {
-        button.setAttribute("aria-expanded", String(placeId === id));
-        button.style.zIndex = placeId === id ? "1" : "";
-      }
+      markers.select(id);
       candidates.select(id);
     },
     setCandidates(value) {
       candidates.set(value);
-      if (ready) updateView();
+      if (ready) view();
     },
     setNight(value) {
       if (value === night) return;
