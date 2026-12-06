@@ -1,88 +1,23 @@
-import mapboxgl, { type GeoJSONSource, type LngLatBoundsLike } from "mapbox-gl";
-import { CATEGORIES, type Category, type CityOutline, type DistrictBoundaries, type MapToken } from "@/lib/api";
+import mapboxgl, { type GeoJSONSource } from "mapbox-gl";
+import { CATEGORIES, type CityOutline, type MapToken } from "@/lib/api";
 import { motionReduced } from "@/lib/preferences";
 import { CATEGORY_VAR } from "@/ui/category-pin";
-import { CATEGORY_ICON } from "@/ui/place-icons";
 import type { MapCandidate, MapPlace } from "../places";
 import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rect } from "./area";
 import { outsideCity } from "./city";
+import { AREA, KOTA_BOGOR, STYLE } from "./constants";
+import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
+import { scheduleRenewal, withToken } from "./token";
+import type { MapHandle, Thematic } from "./types";
 
-/** Tampilan awal: seluruh Kota Bogor (ADR-0010). */
-const KOTA_BOGOR: LngLatBoundsLike = [
-  [106.72, -6.69],
-  [106.86, -6.5],
-];
-// Peta tidak bisa digeser terlalu jauh dari Kota Bogor.
-const AREA: LngLatBoundsLike = [
-  [106.5, -6.9],
-  [107.1, -6.3],
-];
-const STYLE = { terang: "mapbox://styles/mapbox/light-v11", gelap: "mapbox://styles/mapbox/dark-v11" };
 /** Lapisan batas kota, dari atas ke bawah. */
 const BORDER_LAYERS = ["kota-garis", "kota-halo", "kota-luar"];
 // Mulai zoom ini lingkaran kandidat memuat ikon kategorinya (ADR-0053); di bawahnya, tampilan seluruh kota, lingkarannya
 // kecil tanpa ikon supaya ratusan titik tidak saling menutup. Mulai CANDIDATE_FULL_ZOOM lingkaran dan ikonnya penuh.
 const CANDIDATE_ICON_ZOOM = 12;
 const CANDIDATE_FULL_ZOOM = 14;
-// Ikon kategori di dalam lingkaran kandidat: 14 px, digambar dua kali lebih rapat untuk layar tajam.
-const CANDIDATE_ICON_PX = 14;
-const CANDIDATE_ICON_RATIO = 2;
-// Token baru diminta lima menit sebelum kedaluwarsa; bila gagal, dicoba lagi tiap menit.
-const RENEW_BEFORE_MS = 5 * 60_000;
-const RETRY_MS = 60_000;
 
-export type Thematic = {
-  name: string;
-  boundaries: DistrictBoundaries;
-  colors: Record<string, string | null>;
-  /** Kecamatan yang diarsir, mis. "Data belum cukup" di lapisan Kecamatan paling aksesibel. */
-  hatched?: string[];
-};
-
-export type MapHandle = {
-  /** Tombol marker per id lokasi; isinya digambar komponen React lewat portal. Isinya berganti lewat setPlaces. */
-  markers: Map<string, HTMLButtonElement>;
-  zoomIn(): void;
-  zoomOut(): void;
-  reset(): void;
-  show(id: string): void;
-  /** Menggeser peta ke lokasi tanpa mengubah zoom, hanya bila lokasinya tidak terlihat atau di balik panel. */
-  reveal(id: string): void;
-  /**
-   * Menandai posisi pengguna dengan titik (bukan tombol) dan menggeser peta ke sana. Posisi hanya dipakai di browser.
-   * Mengembalikan false tanpa menggeser bila posisinya di luar wilayah yang bisa ditampilkan peta.
-   */
-  showUser(point: { lng: number; lat: number }): boolean;
-  /** Mengganti lokasi di peta (mis. setelah filter berubah) tanpa membuat peta baru. */
-  setPlaces(places: MapPlace[]): void;
-  /**
-   * Bagian peta yang tertutup panel (perpindahan peta menghindarinya) dan persegi elemen lain yang mengambang di atasnya.
-   * Lokasi di balik keduanya tidak dihitung "di tampilan", dan markernya keluar dari urutan Tab. `camera` (bawaan:
-   * `insets`) adalah bagian yang dihindari saat peta dipindah, mis. seluruh pita pencarian dan kontrol di atas.
-   */
-  setInsets(insets: Insets, covers?: Rect[], camera?: Insets): void;
-  setSelected(id: string | null): void;
-  setNight(night: boolean): void;
-  /**
-   * Kandidat "Belum ada data" (ADR-0049) sebagai satu lapisan GL di bawah marker, dengan atribusi OSM untuk kontrol
-   * atribusi, atau null untuk menyembunyikannya. Kandidat tidak bisa difokus di peta; daftar di panel adalah gantinya.
-   * Kandidat dipilih lewat `onSelect` dengan id-nya, dan `show`, `reveal`, serta `setSelected` menerima id itu juga.
-   */
-  setCandidates(candidates: { items: MapCandidate[]; attribution: string } | null): void;
-  /**
-   * Batas Kota Bogor (ADR-0053): garis putus-putus di atas garis halo, dan area di luar kota sedikit dipudarkan, di bawah
-   * label peta dasar, kandidat, dan marker. null menyembunyikannya. Selama garisnya tampil, kontainer peta mendapat
-   * `data-batas-kota` berisi tema gaya yang menggambarnya ("terang" atau "gelap").
-   */
-  setBorder(outline: CityOutline | null): void;
-  /**
-   * Lapisan tematik (ADR-0053): isi setiap kecamatan dengan warnanya (nama variabel CSS, dibaca ulang setiap kali tema
-   * berganti; null tanpa isi) dan garis kecamatan tipis, di bawah batas kota. null menyembunyikannya. Selama tampil,
-   * kontainer peta mendapat `data-tematik` berisi `name`.
-   */
-  setThematic(value: Thematic | null): void;
-  destroy(): void;
-};
+export type { MapHandle, Thematic } from "./types";
 
 type Options = {
   container: HTMLElement;
@@ -111,47 +46,6 @@ type Options = {
   /** Dipanggil dengan salinan marker setiap kali lokasi di peta berganti. */
   onMarkers: (markers: ReadonlyMap<string, HTMLButtonElement>) => void;
 };
-
-/** Mengganti token di URL Mapbox dengan token terbaru, termasuk URL tile dari TileJSON yang membawa token lama. */
-function withToken(url: string, token: string) {
-  if (!/^https:\/\/([a-z0-9-]+\.)*mapbox\.com\//.test(url) || !url.includes("access_token=")) return url;
-  const next = new URL(url);
-  next.searchParams.set("access_token", token);
-  return next.toString();
-}
-
-/** Arsiran diagonal untuk kecamatan tanpa kelas warna, digambar dua kali lebih rapat untuk layar tajam. */
-function hatchPattern(color: string): ImageData {
-  const size = 16;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext("2d")!;
-  context.strokeStyle = color;
-  context.lineWidth = 2.5;
-  context.beginPath();
-  // Tiga garis supaya polanya menyambung di tepi ubin.
-  for (const offset of [-size, 0, size]) {
-    context.moveTo(offset, size);
-    context.lineTo(offset + size, 0);
-  }
-  context.stroke();
-  return context.getImageData(0, 0, size, size);
-}
-
-/** Ikon kategori (path Tabler 24 × 24, garis 1.75 seperti komponen Icon) sebagai gambar untuk lapisan simbol GL. */
-function categoryIcon(category: Category, color: string): ImageData {
-  const size = CANDIDATE_ICON_PX * CANDIDATE_ICON_RATIO;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext("2d")!;
-  context.scale(size / 24, size / 24);
-  context.strokeStyle = color;
-  context.lineWidth = 1.75;
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  for (const d of CATEGORY_ICON[category]) context.stroke(new Path2D(d));
-  return context.getImageData(0, 0, size, size);
-}
 
 /** Peta Mapbox GL JS untuk halaman Peta (ADR-0016): marker HTML berupa tombol, tanpa rotasi dan kemiringan. */
 export function mountMap(options: Options): MapHandle {
@@ -490,20 +384,15 @@ export function mountMap(options: Options): MapHandle {
     map.getCanvas().style.cursor = candidateAt(event.point) ? "pointer" : "";
   });
 
-  let timer: number | undefined;
-  const schedule = (delay: number) => {
-    timer = window.setTimeout(renew, Math.max(delay, 1000));
-  };
-  const renew = async () => {
-    try {
-      token = await options.renewToken();
-      mapboxgl.accessToken = token.token;
-      schedule(Date.parse(token.expiresAt) - Date.now() - RENEW_BEFORE_MS);
-    } catch {
-      schedule(RETRY_MS);
-    }
-  };
-  schedule(Date.parse(token.expiresAt) - Date.now() - RENEW_BEFORE_MS);
+  const stopRenewal = scheduleRenewal(
+    token,
+    options.renewToken,
+    (next) => {
+      token = next;
+      mapboxgl.accessToken = next.token;
+    },
+    1000,
+  );
 
   return {
     markers,
@@ -527,7 +416,7 @@ export function mountMap(options: Options): MapHandle {
       map.easeTo({ center: [place.lng, place.lat], padding: focusPadding(), retainPadding: false });
     },
     showUser({ lng, lat }) {
-      const [[west, south], [east, north]] = AREA as [[number, number], [number, number]];
+      const [[west, south], [east, north]] = AREA;
       if (lng < west || lng > east || lat < south || lat > north) return false;
       if (!user) {
         const dot = document.createElement("span");
@@ -582,7 +471,7 @@ export function mountMap(options: Options): MapHandle {
       drawThematic();
     },
     destroy() {
-      window.clearTimeout(timer);
+      stopRenewal();
       map.remove();
     },
   };
