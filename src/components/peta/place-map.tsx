@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import type { CandidateSource, DisabilityCounts, DistrictAccessibility, DistrictBoundaries, DistrictPriority } from "@/lib/api";
-import { hasWebGL, readTheme, watchPreferences } from "@/lib/preferences";
 import { buttonClass } from "@/ui/button-styles";
 import { Icon } from "@/ui/icon";
 import { IconCurrentLocation, IconFocusCentered, IconList, IconMap2, IconMinus, IconPlus, type Glyph } from "@/ui/icons";
@@ -14,10 +13,7 @@ import { PlacePin } from "@/ui/place-pin";
 import { CandidateList } from "./candidate-list";
 import { CandidateSummary } from "./candidate-summary";
 import { CategoryLegend, MapLegend } from "./legend";
-import { LocatePanel, useLocate } from "./locate";
-import type { MapHandle } from "./map/mount";
-import { fetchToken } from "./map/token";
-import { measure } from "./measure";
+import { LocatePanel } from "./locate";
 import { PlaceList } from "./place-list";
 import { PlaceSheet, type SheetHeight } from "./place-sheet";
 import { PlaceSummary } from "./place-summary";
@@ -32,14 +28,10 @@ import { AccessibilityKey } from "./tematik/accessibility-key";
 import { AccessibilityList } from "./tematik/accessibility-list";
 import { scoreClass } from "./tematik/aksesibel";
 import type { MapCandidate, MapPlace } from "./places";
+import { useMapHandle } from "./use-map-handle";
 import { useMediaQuery } from "./use-media-query";
 import { usePanelLayout } from "./use-panel-layout";
-
-type MapState = "awal" | "memuat" | "siap" | "tanpa-webgl" | "galat";
-
-/** Elemen bisa menerima fokus: tidak di bagian yang inert dan tidak dikeluarkan dari urutan Tab (marker yang tertutup). */
-const canFocus = (element: HTMLElement | null | undefined): element is HTMLElement =>
-  !!element && element.isConnected && !element.closest("[inert]") && element.tabIndex >= 0 && element.getAttribute("aria-hidden") !== "true";
+import { useSelection, type Chosen } from "./use-selection";
 
 const NARROW = "(width < 48rem)";
 
@@ -75,25 +67,12 @@ export function PlaceMap({
 }) {
   const t = useTranslations("Peta");
   const tj = useTranslations("Jelajahi");
-  const tk = useTranslations("Kategori");
-  const ts = useTranslations("Status");
   const frame = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const summaryHeading = useRef<HTMLHeadingElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  // Perpindahan peta ke lokasi yang dipilih menunggu panel selesai berganti tinggi, supaya lokasinya tidak jatuh di balik
-  // panel: "show" memperbesar (dari daftar), "reveal" hanya menggeser bila perlu (dari marker).
-  const pendingMove = useRef<{ id: string; mode: "show" | "reveal" } | null>(null);
-  const moveTimer = useRef<number | undefined>(undefined);
-  const mapRef = useRef<MapHandle | null>(null);
-  const [map, setMap] = useState<MapHandle | null>(null);
-  // Salinan marker dari peta, diperbarui setiap kali lokasinya berganti, supaya portal isi marker ikut digambar ulang.
-  const [markers, setMarkers] = useState<ReadonlyMap<string, HTMLButtonElement>>(new Map());
-  const [state, setState] = useState<MapState>("awal");
-  const [attempt, setAttempt] = useState(0);
-  const [inView, setInView] = useState<Set<string> | null>(null);
-  const [chosen, setSelected] = useState<{ id: string; from: "peta" | "daftar" } | null>(null);
+  // Pilihan ada di sini, bukan di useSelection, karena peta (useMapHandle, yang efeknya berjalan lebih dulu) juga memilih.
+  const [chosen, setSelected] = useState<Chosen | null>(null);
   // Tinggi panel yang dipilih pengguna. Sebelum itu ("awal") lembar ponsel kecil dan panel samping terbuka, langsung dari
   // CSS, jadi tidak ada lompatan saat halaman selesai dimuat.
   const [chosenHeight, setHeight] = useState<SheetHeight | null>(null);
@@ -119,103 +98,19 @@ export function PlaceMap({
   // Batas kecamatan dimuat sekali untuk batas kota dan lapisan prioritas; permintaan yang gagal boleh diulang.
   const boundariesRequest = useRef<Promise<DistrictBoundaries> | null>(null);
   const locateButton = useRef<HTMLButtonElement>(null);
-  const locate = useLocate(map);
   // Lapisan kandidat menyala selama ada kandidat; tombolnya di legenda.
   const [candidatesOn, setCandidatesOn] = useState(true);
   const layerCandidates = candidatesOn && candidates.length > 0 ? candidates : null;
-  // Lokasi atau kandidat yang dipilih lalu hilang karena filter berganti (atau lapisannya dimatikan) tidak lagi dianggap
-  // terpilih.
-  const place = chosen ? places.find((p) => p.id === chosen.id) : undefined;
-  const candidate = chosen && !place ? layerCandidates?.find((c) => c.id === chosen.id) : undefined;
-  const selected = place?.id ?? candidate?.id ?? null;
   const osmCredit = candidateSource?.attribution ?? t("kandidat.attribution");
   const osmCopyright = candidateSource?.url ?? "https://www.openstreetmap.org/copyright";
 
-  const flushMove = useCallback(() => {
-    const move = pendingMove.current;
-    pendingMove.current = null;
-    window.clearTimeout(moveTimer.current);
-    if (move) mapRef.current?.[move.mode](move.id);
+  // Marker atau kandidat yang dipilih di peta membuka panel setengah. Tanpa peta, daftar dibuka supaya langsung terlihat.
+  const selectOnMap = useCallback((id: string) => {
+    setSelected({ id, from: "peta" });
+    setHeight("setengah");
   }, []);
-
-  // Bila tinggi panel tidak berubah, pengukuran tidak terjadi; perpindahan tetap dijalankan setelah jeda singkat.
-  const queueMove = useCallback(
-    (id: string, mode: "show" | "reveal") => {
-      pendingMove.current = { id, mode };
-      window.clearTimeout(moveTimer.current);
-      moveTimer.current = window.setTimeout(flushMove, 500);
-    },
-    [flushMove],
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    let mounted: MapHandle | undefined;
-    (async () => {
-      // Tanpa peta, daftar dibuka supaya langsung terlihat.
-      if (!hasWebGL()) {
-        setHeight("setengah");
-        return setState("tanpa-webgl");
-      }
-      setState("memuat");
-      try {
-        const [{ mountMap }, token] = await Promise.all([import("./map/mount"), fetchToken()]);
-        const main = container.current?.closest("main");
-        if (cancelled || !container.current || !main) return;
-        const area = measure(main);
-        mounted = mountMap({
-          container: container.current,
-          // Tampilan awal Kota Bogor di bagian peta yang tidak tertutup panel.
-          insets: area.insets,
-          camera: area.camera,
-          token,
-          renewToken: fetchToken,
-          // Lokasi dikirim lewat setPlaces di bawah, juga setiap kali filter berubah, tanpa membuat peta baru.
-          places: [],
-          night: readTheme().night,
-          // Peta memenuhi layar dan halaman tidak digulir, jadi satu jari dan roda tetikus langsung menggerakkan peta.
-          cooperative: false,
-          locale: {
-            "Map.Title": t("map.title"),
-            "AttributionControl.ToggleAttribution": t("map.attribution"),
-            "LogoControl.Title": t("map.logo"),
-            "ScrollZoomBlocker.CtrlMessage": t("map.ctrlScroll"),
-            "ScrollZoomBlocker.CmdMessage": t("map.cmdScroll"),
-            "TouchPanBlocker.Message": t("map.twoFingers"),
-          },
-          describedBy: "petunjuk-peta",
-          markerLabel: (p) => t("marker", { name: p.name, category: tk(p.category), status: ts(p.status) }),
-          onReady: () => setState("siap"),
-          onFail: () => {
-            setState("galat");
-            setHeight("setengah");
-          },
-          onView: (ids) => setInView(ids && new Set(ids)),
-          onSelect: (id) => {
-            setSelected({ id, from: "peta" });
-            setHeight("setengah");
-            queueMove(id, "reveal");
-          },
-          onMarkers: setMarkers,
-        });
-        mapRef.current = mounted;
-        setMap(mounted);
-      } catch {
-        if (!cancelled) {
-          setState("galat");
-          setHeight("setengah");
-        }
-      }
-    })();
-    const unwatch = watchPreferences(() => mounted?.setNight(readTheme().night));
-    return () => {
-      cancelled = true;
-      unwatch();
-      mounted?.destroy();
-      mapRef.current = null;
-      setMap(null);
-    };
-  }, [attempt, t, tk, ts, queueMove]);
+  const openList = useCallback(() => setHeight("setengah"), []);
+  const { map, markers, state, inView, locate, queueMove, flushMove, retry } = useMapHandle(container, { onSelect: selectOnMap, onFallback: openList });
 
   useEffect(() => {
     map?.setPlaces(places);
@@ -238,24 +133,17 @@ export function PlaceMap({
     triggers: { state, priority, theme, themeState, chooserOpen, locate: locate.phase },
   });
 
-  // Ringkasan menerima fokus setiap kali lokasi dipilih, supaya pembaca layar langsung membacanya.
-  useEffect(() => {
-    map?.setSelected(selected);
-    if (selected) summaryHeading.current?.focus();
-  }, [map, selected]);
-
-  // Escape menutup ringkasan selama fokus ada di peta, lalu fokus kembali ke marker lokasi itu.
-  useEffect(() => {
-    const element = frame.current;
-    if (!chosen || !element) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setSelected(null);
-      if (chosen.from === "peta") map?.markers.get(chosen.id)?.focus();
-    };
-    element.addEventListener("keydown", onKey);
-    return () => element.removeEventListener("keydown", onKey);
-  }, [map, chosen]);
+  const { place, candidate, selected, summaryHeading, closeSummary, showOnMap } = useSelection({
+    frame,
+    listHeading,
+    map,
+    places,
+    candidates: layerCandidates,
+    chosen,
+    setSelected,
+    setHeight,
+    queueMove,
+  });
 
   // Persebaran disabilitas: jumlah untuk jenis dan tahun yang dipilih, dengan kelas warnanya.
   const disabilityFilter: DisabilityFilter | null = disability && { category: disabilityChoice.category, year: disabilityChoice.year ?? disability.years.at(-1)! };
@@ -357,30 +245,6 @@ export function PlaceMap({
   const themeName = theme === "tidak" ? "" : t(`tematik.pilihan.${theme}.label`);
   // Kunci dan tabel tampil setelah datanya dimuat, juga bila batas kecamatan gagal (lapisan tanpa warna, tabel tetap ada).
   const themeShown = themeState !== "memuat" ? theme : "tidak";
-
-  /**
-   * Menutup ringkasan, lalu fokus kembali ke marker atau ke tombol daftar yang membukanya. Bila marker itu tidak bisa
-   * difokus lagi (mis. lembar di ponsel landscape menutup peta dan membuatnya inert), fokus pindah ke tombol daftar lokasi
-   * itu, atau ke judul daftar.
-   */
-  function closeSummary() {
-    if (!chosen) return;
-    const { id, from } = chosen;
-    setSelected(null);
-    requestAnimationFrame(() => {
-      const marker = map?.markers.get(id);
-      if (from === "peta" && canFocus(marker)) return marker.focus();
-      const show = document.querySelector<HTMLButtonElement>(`[data-tunjukkan="${id}"]`);
-      if (canFocus(show)) return show.focus();
-      listHeading.current?.focus();
-    });
-  }
-
-  function showOnMap(id: string) {
-    setSelected({ id, from: "daftar" });
-    setHeight("setengah");
-    queueMove(id, "show");
-  }
 
   /** Membuka panel daftar di tabel atau daftar lapisan tematik, lalu memindahkan fokus ke sana. */
   function showTable(id: string) {
@@ -532,7 +396,7 @@ export function PlaceMap({
                 <p>{t("map.fallbackBody")}</p>
                 <div className="flex flex-wrap gap-3">
                   {state === "galat" && (
-                    <button type="button" onClick={() => setAttempt(attempt + 1)} className={buttonClass("outline", "sm")}>
+                    <button type="button" onClick={retry} className={buttonClass("outline", "sm")}>
                       {t("map.retry")}
                     </button>
                   )}
