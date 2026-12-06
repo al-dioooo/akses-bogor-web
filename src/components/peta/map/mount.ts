@@ -7,7 +7,7 @@ import { NO_INSETS, cameraPadding, isVisible, visibleRect, type Insets, type Rec
 import { outsideCity } from "./city";
 import { AREA, KOTA_BOGOR, STYLE } from "./constants";
 import { CANDIDATE_ICON_RATIO, categoryIcon, hatchPattern } from "./images";
-import { withToken } from "./token";
+import { scheduleRenewal, withToken } from "./token";
 import type { MapHandle, Thematic } from "./types";
 
 /** Lapisan batas kota, dari atas ke bawah. */
@@ -16,9 +16,6 @@ const BORDER_LAYERS = ["kota-garis", "kota-halo", "kota-luar"];
 // kecil tanpa ikon supaya ratusan titik tidak saling menutup. Mulai CANDIDATE_FULL_ZOOM lingkaran dan ikonnya penuh.
 const CANDIDATE_ICON_ZOOM = 12;
 const CANDIDATE_FULL_ZOOM = 14;
-// Token baru diminta lima menit sebelum kedaluwarsa; bila gagal, dicoba lagi tiap menit.
-const RENEW_BEFORE_MS = 5 * 60_000;
-const RETRY_MS = 60_000;
 
 export type { MapHandle, Thematic } from "./types";
 
@@ -387,20 +384,15 @@ export function mountMap(options: Options): MapHandle {
     map.getCanvas().style.cursor = candidateAt(event.point) ? "pointer" : "";
   });
 
-  let timer: number | undefined;
-  const schedule = (delay: number) => {
-    timer = window.setTimeout(renew, Math.max(delay, 1000));
-  };
-  const renew = async () => {
-    try {
-      token = await options.renewToken();
-      mapboxgl.accessToken = token.token;
-      schedule(Date.parse(token.expiresAt) - Date.now() - RENEW_BEFORE_MS);
-    } catch {
-      schedule(RETRY_MS);
-    }
-  };
-  schedule(Date.parse(token.expiresAt) - Date.now() - RENEW_BEFORE_MS);
+  const stopRenewal = scheduleRenewal(
+    token,
+    options.renewToken,
+    (next) => {
+      token = next;
+      mapboxgl.accessToken = next.token;
+    },
+    1000,
+  );
 
   return {
     markers,
@@ -479,7 +471,7 @@ export function mountMap(options: Options): MapHandle {
       drawThematic();
     },
     destroy() {
-      window.clearTimeout(timer);
+      stopRenewal();
       map.remove();
     },
   };
