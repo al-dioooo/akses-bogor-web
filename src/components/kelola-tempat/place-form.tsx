@@ -6,7 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { savePlace } from "@/app/(dasbor)/verifikasi/tempat/actions";
 import { FieldError } from "@/components/akun/form-parts";
 import { PickerMap } from "@/components/laporkan/picker-map";
-import { uploadPhoto } from "@/components/laporkan/send";
+import { uploadPending } from "@/components/laporkan/send";
 import { StepFacilities } from "@/components/laporkan/step-facilities";
 import { StepInfo } from "@/components/laporkan/step-info";
 import { StepPhotos } from "@/components/laporkan/step-photos";
@@ -87,19 +87,19 @@ export function PlaceForm({ place, candidate }: { place: AdminPlace | null; cand
       return;
     }
     let photos = draft.photos;
-    for (const [index, photo] of photos.entries()) {
-      if (photo.uploadedId) continue;
-      setProgress(t("uploading", { current: index + 1, total: photos.length }));
-      const answer = await uploadPhoto(photo.blob, () => undefined);
-      const id = answer.status === 201 && "id" in answer.body ? answer.body.id : null;
-      if (!id) {
-        setProgress(null);
-        setProblem(answer.body.pesan ?? t("galat.foto"));
-        requestAnimationFrame(() => problemRef.current?.focus());
-        return;
-      }
-      photos = photos.map((p) => (p.key === photo.key ? { ...p, uploadedId: id } : p));
-      setDraft((current) => ({ ...current, photos }));
+    const upload = await uploadPending(photos, {
+      onUploadStart: (_key, index) => setProgress(t("uploading", { current: index + 1, total: photos.length })),
+      // Id yang sudah didapat disimpan ke draf, supaya tidak diunggah lagi saat menyimpan ulang.
+      onUploaded: (key, id) => {
+        photos = photos.map((p) => (p.key === key ? { ...p, uploadedId: id } : p));
+        setDraft((current) => ({ ...current, photos }));
+      },
+    });
+    if (!upload.ok) {
+      setProgress(null);
+      setProblem(upload.answer.body.pesan ?? t("galat.foto"));
+      requestAnimationFrame(() => problemRef.current?.focus());
+      return;
     }
     setProgress(t("saving"));
     const payload = toPayload({ ...draft, photos });
