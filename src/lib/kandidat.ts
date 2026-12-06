@@ -1,3 +1,4 @@
+import { AREA } from "@/components/peta/map/constants";
 import { CATEGORIES, type Category } from "./api";
 import { LIMITS } from "./isian-laporan";
 import type { LatLng } from "./laporan";
@@ -32,8 +33,8 @@ export const osmUrl = (candidate: Pick<ReportSource, "osmType" | "osmId">) => `h
 export type CandidatePrefill = { osm: string; name: string; category: Category | ""; point: LatLng | null };
 
 const OSM_REF = /^(node|way|relation)\/[1-9][0-9]{0,15}$/;
-// Batas geser peta Peta (map/mount.ts): titik di luar itu bukan titik Kota Bogor dan diabaikan.
-const AREA = { west: 106.5, south: -6.9, east: 107.1, north: -6.3 };
+// Batas geser peta Peta: titik di luar itu bukan titik Kota Bogor dan diabaikan.
+const [[WEST, SOUTH], [EAST, NORTH]] = AREA;
 
 /** Isian dari `?osm=&nama=&kategori=&lat=&lng=`, atau null bila `osm` tidak ada atau salah bentuk. */
 export function parseCandidatePrefill(params: Record<string, string | string[] | undefined>): CandidatePrefill | null {
@@ -46,7 +47,7 @@ export function parseCandidatePrefill(params: Record<string, string | string[] |
   const name = one("nama");
   const category = one("kategori");
   const [lat, lng] = [one("lat"), one("lng")].map((value) => (value === "" ? Number.NaN : Number(value)));
-  const inArea = lat! >= AREA.south && lat! <= AREA.north && lng! >= AREA.west && lng! <= AREA.east;
+  const inArea = lat! >= SOUTH && lat! <= NORTH && lng! >= WEST && lng! <= EAST;
   return {
     osm,
     name: name.length <= LIMITS.name && /^[^\p{C}]*$/u.test(name) ? name : "",
