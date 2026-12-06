@@ -4,13 +4,13 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FieldError } from "@/components/akun/form-parts";
 import { ACCEPT_ATTRIBUTE, PhotoError, shrinkPhoto, type PhotoProblem } from "@/lib/foto";
-import { PHOTO_TAGS } from "@/lib/api";
 import { LIMITS, suggestedPhotos, type FieldError as StepError, type PhotoDraft, type ReportDraft } from "@/lib/isian-laporan";
 import { buttonClass } from "@/ui/button-styles";
 import { fieldClass } from "@/ui/field-styles";
 import { Icon } from "@/ui/icon";
 import { IconAlertTriangle, IconCircleCheck, IconCircleMinus, IconPlus, IconTrash } from "@/ui/icons";
 import { errorFor, TextField } from "./form-parts";
+import { PhotoTagOptions } from "./photo-tag-options";
 
 type Props = { draft: ReportDraft; errors: StepError[]; update: (change: Partial<ReportDraft>) => void };
 
@@ -210,12 +210,7 @@ export function StepPhotos({ draft, errors, update }: Props) {
                         aria-describedby={tagError ? `tag-${photo.key}-galat` : undefined}
                         className={fieldClass(Boolean(tagError))}
                       >
-                        <option value="">{t("tagPlaceholder")}</option>
-                        {PHOTO_TAGS.map((tag) => (
-                          <option key={tag} value={tag}>
-                            {t(`tags.${tag}`)}
-                          </option>
-                        ))}
+                        <PhotoTagOptions empty={t("tagPlaceholder")} label={(tag) => t(`tags.${tag}`)} />
                       </select>
                       <FieldError id={`tag-${photo.key}-galat`} message={tagError ? tl(`errors.${tagError.message}`, tagError.values) : undefined} />
                     </div>
