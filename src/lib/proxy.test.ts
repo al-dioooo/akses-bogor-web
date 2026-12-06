@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fromOtherSite } from "./proxy";
+import { ApiError } from "./api";
+import { fromOtherSite, mapFailure, mapJson } from "./proxy";
 
 const SITE = "https://akses-bogor.aldio.dev";
 const PRODUCTION = { NODE_ENV: "production", SITE_URL: SITE };
@@ -66,5 +67,30 @@ describe("fromOtherSite on a local server", () => {
     expect(fromOtherSite(behindTunnel({ origin: SITE }), { NODE_ENV: "production" })).toBe(true);
     expect(error).toHaveBeenCalledOnce();
     expect(error.mock.calls[0][0]).toMatch(/SITE_URL kosong/);
+  });
+});
+
+describe("mapJson and mapFailure", () => {
+  it("answers with the data and the route's cache-control", async () => {
+    const response = await mapJson(async () => ({ a: 1 }), "public, max-age=86400", "no-store");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+    expect(await response.json()).toEqual({ a: 1 });
+  });
+
+  it("turns API and other errors into 503 with the error cache-control", async () => {
+    const api = await mapJson(async () => Promise.reject(new ApiError(500, "galat_server", "x")), "public, max-age=86400", "no-store");
+    expect(api.status).toBe(503);
+    expect(api.headers.get("cache-control")).toBe("no-store");
+    expect(await api.json()).toEqual({ galat: "galat_server" });
+    const other = await mapJson(async () => Promise.reject(new Error("x")), "private, no-store");
+    expect(other.headers.get("cache-control")).toBe("private, no-store");
+    expect(await other.json()).toEqual({ galat: "galat_api" });
+  });
+
+  it("keeps only the listed API statuses", async () => {
+    expect(mapFailure(new ApiError(429, "terlalu_sering", "x"), "no-store", [429]).status).toBe(429);
+    expect(mapFailure(new ApiError(429, "terlalu_sering", "x")).status).toBe(503);
+    expect(mapFailure(new ApiError(404, "tidak_ditemukan", "x"), "no-store", [429]).status).toBe(503);
   });
 });

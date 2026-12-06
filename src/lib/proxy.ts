@@ -91,3 +91,22 @@ export function apiFailure(error: unknown) {
   const headers: Record<string, string> = error.retryAfterSeconds ? { "retry-after": String(error.retryAfterSeconds) } : {};
   return reply(error.status > 0 ? error.status : 502, { galat: error.galat, pesan: error.message }, headers);
 }
+
+/**
+ * Galat route Peta yang meneruskan data publik: `{ galat }` dengan status 503, atau status asli API bila ada di
+ * `passThrough` (misalnya 429). Galat selain `ApiError` dianggap `galat_api`.
+ */
+export function mapFailure(error: unknown, cacheControl = "no-store", passThrough: number[] = []) {
+  const galat = error instanceof ApiError ? error.galat : "galat_api";
+  const status = error instanceof ApiError && passThrough.includes(error.status) ? error.status : 503;
+  return Response.json({ galat }, { status, headers: { "cache-control": cacheControl } });
+}
+
+/** Data dari API untuk route Peta; galat menjadi `mapFailure`. `errorCacheControl` bawaannya sama dengan jawaban berhasil. */
+export async function mapJson(load: () => Promise<unknown>, cacheControl = "no-store", errorCacheControl = cacheControl) {
+  try {
+    return Response.json(await load(), { headers: { "cache-control": cacheControl } });
+  } catch (error) {
+    return mapFailure(error, errorCacheControl);
+  }
+}

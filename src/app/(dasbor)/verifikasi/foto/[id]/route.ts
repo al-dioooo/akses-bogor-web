@@ -1,9 +1,8 @@
 import type { NextRequest } from "next/server";
 import { failure } from "@/lib/proxy";
 import { sessionToken } from "@/lib/sesi";
+import { isUuid } from "@/lib/uuid";
 import { fetchReviewPhoto } from "@/lib/verifikasi";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Foto laporan yang belum terbit untuk verifikator (ADR-0031, ADR-0037). Sesi dan peran diperiksa API; berkasnya
@@ -11,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export async function GET(request: NextRequest, { params }: RouteContext<"/verifikasi/foto/[id]">) {
   const { id } = await params;
-  if (!UUID.test(id)) return failure(404, "foto_tidak_ditemukan", "Foto ini tidak ditemukan.");
+  if (!isUuid(id)) return failure(404, "foto_tidak_ditemukan", "Foto ini tidak ditemukan.");
   const token = await sessionToken();
   if (!token) return failure(401, "belum_masuk", "Masuk dulu sebagai verifikator.");
   const versi = request.nextUrl.searchParams.get("versi") === "kabur" ? "kabur" : "asli";
