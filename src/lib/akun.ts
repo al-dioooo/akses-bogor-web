@@ -56,6 +56,9 @@ export async function getMe(token: string): Promise<User | null> {
 export const completeAccount = (token: string, input: { displayName: string; privacyPolicyVersion: string }) =>
   call<User>("POST", "/me/complete", { token, body: { ...input, acceptPrivacyPolicy: true } });
 
+/** Panjang maksimum nama tampilan, sama dengan API (`PATCH /me`, `POST /me/complete`). */
+export const DISPLAY_NAME_MAX = 60;
+
 export const renameAccount = (token: string, displayName: string) => call<User>("PATCH", "/me", { token, body: { displayName } });
 
 export const getMyReports = (token: string) => call<{ items: MyReport[] }>("GET", "/me/reports", { token });
